@@ -1,4 +1,4 @@
-import path from 'node:path';
+import { basename, dirname, joinPath, absoluteNotePath } from '../parser/paths';
 import type { ParsedNote, GraphNode, GraphEdge, GraphData, Diagnostic } from '../types';
 import { normalizePath } from '../parser/markdown';
 import { analyzeHierarchy } from '../algorithms/hierarchy';
@@ -13,7 +13,7 @@ export function buildGraph(notes: ParsedNote[], vaultRoot = ''): GraphData {
     if (seenIds.has(note.id)) { diagnostics.push({ code: 'duplicate-node', severity: 'error', nodeId: note.id, message: '중복 노드 ID' }); continue; }
     seenIds.add(note.id); unique.push(note);
     const k = key(note.id.replace(/\.md$/i, '')); canonical.set(k, [...canonical.get(k) ?? [], note.id]);
-    for (const name of [path.posix.basename(note.id, '.md'), note.title, ...note.aliases]) addName(name, note.id);
+    for (const name of [basename(note.id), note.title, ...note.aliases]) addName(name, note.id);
   }
   const titles = new Map<string, string[]>();
   for (const note of unique) titles.set(key(note.title), [...titles.get(key(note.title)) ?? [], note.id]);
@@ -26,12 +26,12 @@ export function buildGraph(notes: ParsedNote[], vaultRoot = ''): GraphData {
     depthStatus: note.valid ? 'confirmed' : 'invalid', inDegree: 0, outDegree: 0,
     // Structural importance is intentionally unknown until Phase 3's full metric system.
     importance: null, longestPrerequisitePath: [],
-    obsidianUri: vaultRoot ? `obsidian://open?path=${encodeURIComponent(path.resolve(vaultRoot, note.relativePath))}` : '',
+    obsidianUri: vaultRoot ? `obsidian://open?path=${encodeURIComponent(absoluteNotePath(vaultRoot, note.relativePath))}` : '',
   }));
   const byId = new Map(nodes.map(n => [n.id, n])), edges: GraphEdge[] = [], seenEdges = new Set<string>();
   const resolve = (target: string, from: string) => {
     const name = normalizePath(target).replace(/\.md$/i, '');
-    const candidates = [path.posix.normalize(path.posix.join(path.posix.dirname(from), name)), name];
+    const candidates = [joinPath(dirname(from), name), name];
     for (const candidate of candidates) {
       const found = canonical.get(key(candidate)); if (found) return found;
     }

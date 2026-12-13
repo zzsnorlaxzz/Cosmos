@@ -2,6 +2,39 @@
 
 Obsidian 수학 개념의 **직접 선수 관계**를 바탕으로 계층을 계산하고 탐색하는 Windows 로컬 웹 앱. Phase 0–2 MVP다. Vault 원본은 읽기 전용이며 원격 서비스나 AI API 없이 실행한다.
 
+## 휴대폰·웹에서 바로 보기
+
+**[Cosmos 웹 앱 열기](https://zzsnorlaxzz.github.io/Cosmos/)**
+
+별도 설치 없이 링크를 열면 가상 예제 7개로 시작한다. 실제 Vault 내용은 공개되어 있지 않다. 휴대폰은 조작과 성능을 고려해 2D로 시작하며 3D로 바꿀 수 있다.
+
+**내 노트 보기:** 화면의 `내 노트` → `파일 선택`에서 Markdown 파일 또는 Cosmos JSON을 고른다. 파일은 브라우저 메모리에서만 읽고 서버에 업로드하지 않는다. 새로고침하면 예제로 돌아가므로 필요할 때 파일을 다시 선택한다. 최대 2,000개·20MB. 폴더 선택은 지원 브라우저에서 사용할 수 있다.
+
+PC의 191개 노트를 휴대폰에서 보려면, 아래 로컬 앱에서 `내 노트` → `내 노트 묶음 내려받기`로 JSON을 저장한다. 파일을 휴대폰으로 옮긴 뒤 웹 앱에서 선택한다. 이 JSON에는 본문이 포함되므로 개인 파일로 보관하며 GitHub에는 올리지 않는다.
+
+## GitHub Pages를 고친 내용
+
+| 고친 부분 | 쉽게 말하면 |
+|---|---|
+| 배포용 index.html + site/assets | 개발용 TSX 대신 브라우저가 실행하는 HTML·JS·CSS를 배포 |
+| /Cosmos/ 경로 | 스크립트·수식 폰트를 올바른 주소에서 불러오기 |
+| 브라우저 안의 파서/분석 엔진 | GitHub에 Node 서버가 없어도 내 파일로 그래프 계산 |
+| 내 노트 창 | 파일 선택·폴더 선택·기기 간 이동용 JSON 저장 |
+| 모바일 화면 | 2D 기본 화면, 검색·필터 버튼, 접히는 노드 정보 |
+
+`app.html`이 HTML 소스다. 루트 `index.html`과 `site/`는 생성된 공개 배포 파일이므로 직접 수정하지 않는다. 이후 수정도 GitHub 저장소와 실제 공개 페이지에 반영한다.
+
+```powershell
+npm ci
+npm test
+npm run publish:pages
+# 브라우저 검증 (설치된 Chrome 사용 시)
+$env:PLAYWRIGHT_CHANNEL = 'chrome'
+npm run test:pages
+```
+
+소스 변경과 함께 `index.html`, `favicon.svg`, `site/`, `.pages-manifest.json`, `.nojekyll`을 커밋한다. 현재 main 루트 게시 설정을 유지하며, GitHub Pages가 커밋을 배포한다. 별도 서버·유료 호스팅은 필요 없다. 공개 빌드 과정은 Vault나 로컬 설정을 읽지 않는다.
+
 ## 실행 (Windows PowerShell)
 
 Node.js **22.12 이상**(개발 검증: 26.11.1)이 필요하다. 이 README가 있는 프로젝트 폴더에서 실행한다.
@@ -34,7 +67,7 @@ npm run build
 npm start
 ```
 
-두 방식 모두 `127.0.0.1`에만 바인딩한다. `vite preview` 대신 `npm start`를 사용해야 Vault API가 함께 실행된다. 최초 패키지 설치에는 네트워크가 필요하며, 이후 앱 실행에는 외부 네트워크가 필요하지 않다. npm 설치 정책에 따라 esbuild 설치 스크립트 경고가 보일 수 있다. 현재 검증 환경에서는 선택적 플랫폼 바이너리로 정상 빌드됐다.
+두 방식 모두 `127.0.0.1`에만 바인딩한다. 로컬 Vault 자동 연결에는 `npm start`를 사용한다. Pages 게시본을 미리 보려면 `npm run publish:pages` 뒤 `node scripts/serve-pages.mjs`로 [http://127.0.0.1:4318/Cosmos/](http://127.0.0.1:4318/Cosmos/)을 연다. 최초 패키지 설치에는 네트워크가 필요하며, 이후 로컬 앱 실행에는 외부 네트워크가 필요하지 않다. npm 설치 정책에 따라 esbuild 설치 스크립트 경고가 보일 수 있다. 현재 검증 환경에서는 선택적 플랫폼 바이너리로 정상 빌드됐다.
 
 ## MVP 기능
 

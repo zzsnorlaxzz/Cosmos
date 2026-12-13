@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { parseNote } from '../src/parser/markdown';
 import { buildGraph } from '../src/graph/builder';
 import type { FieldMapping } from '../src/types';
+import type { NoteBundle } from '../src/data/portable';
 
 export async function markdownFiles(root: string): Promise<string[]> {
   const result: string[] = [];
@@ -30,4 +31,8 @@ export async function hashVault(root: string) {
   const canonicalRoot = await realpath(root), hashes: Record<string, string> = {};
   for (const file of await markdownFiles(canonicalRoot)) hashes[path.relative(canonicalRoot, file).replace(/\\/g, '/')] = createHash('sha256').update(await readFile(file)).digest('hex');
   return hashes;
+}
+export async function exportVault(root: string, mapping: FieldMapping): Promise<NoteBundle> {
+  const canonicalRoot = await realpath(root), files = await markdownFiles(canonicalRoot);
+  return { format: 'cosmos-notes', version: 1, mapping, notes: await Promise.all(files.map(async file => ({ relativePath: path.relative(canonicalRoot, file).replace(/\\/g, '/'), markdown: await readFile(file, 'utf8') }))) };
 }

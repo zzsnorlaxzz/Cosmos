@@ -1,8 +1,8 @@
 import { parseDocument } from 'yaml';
-import path from 'node:path';
+import { basename, normalizePath } from './paths';
 import type { ParsedNote, FieldMapping, RawLink, EdgeType } from '../types';
 
-export const normalizePath = (value: string) => value.replace(/\\/g, '/').normalize('NFC');
+export { normalizePath } from './paths';
 const strings = (value: unknown): string[] => typeof value === 'string' ? [value] : Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
 const pick = (meta: Record<string, unknown>, keys: string[]) => keys.map(k => meta[k]).find(v => v !== undefined && v !== null);
 
@@ -60,7 +60,7 @@ export function parseNote(relativePath: string, text: string, mapping: FieldMapp
     }
   }
   for (const key of mapping.required) if (metadata[key] == null || metadata[key] === '' || (Array.isArray(metadata[key]) && !(metadata[key] as unknown[]).length)) issue('missing-metadata', `필수 메타데이터 누락: ${key}`);
-  const title = strings(pick(metadata, mapping.title))[0] || body.match(/^#\s+(.+)$/m)?.[1] || path.posix.basename(id, '.md');
+  const title = strings(pick(metadata, mapping.title))[0] || body.match(/^#\s+(.+)$/m)?.[1] || basename(id);
   const gradeValue = pick(metadata, mapping.grade);
   const grade = typeof gradeValue === 'number' ? String(gradeValue) : strings(gradeValue)[0] ?? null;
   const schoolLevel = strings(pick(metadata, mapping.schoolLevel))[0] ?? Object.entries(mapping.schoolPrefixes).find(([prefix]) => grade?.startsWith(prefix))?.[1] ?? null;

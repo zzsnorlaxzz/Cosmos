@@ -2,7 +2,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { loadConfig, projectRoot } from './config';
-import { readVault } from './reader';
+import { readVault, exportVault } from './reader';
 const { vaultPath, port, mapping } = await loadConfig();
 const production = process.argv.includes('--production');
 let graph = (await readVault(vaultPath, mapping)).graph;
@@ -20,6 +20,7 @@ const server = http.createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store'); res.setHeader('Content-Type', 'application/json; charset=utf-8');
     try {
       if (req.method === 'GET' && url.pathname === '/api/graph') { res.end(JSON.stringify(graph)); return; }
+      if (req.method === 'GET' && url.pathname === '/api/export') { res.end(JSON.stringify(await exportVault(vaultPath, mapping))); return; }
       if (req.method === 'POST' && url.pathname === '/api/refresh') {
         if (!refreshing) refreshing = readVault(vaultPath, mapping).then(result => { graph = result.graph; }).finally(() => { refreshing = null; });
         await refreshing; res.end(JSON.stringify(graph)); return;
@@ -28,7 +29,7 @@ const server = http.createServer(async (req, res) => {
     } catch (error) { console.error(error); res.writeHead(500).end(JSON.stringify({ error: 'Vault를 읽지 못했습니다. 서버 로그와 로컬 경로 설정을 확인하세요.' })); }
     return;
   }
-  if (vite) { vite.middlewares(req, res); return; }
+  if (vite) { if (url.pathname === '/' || url.pathname === '/index.html') req.url = '/app.html'; vite.middlewares(req, res); return; }
   try {
     const name = decodeURIComponent(url.pathname);
     const file = path.resolve(projectRoot, 'dist', `.${name}`), dist = path.resolve(projectRoot, 'dist');

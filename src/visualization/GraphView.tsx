@@ -36,7 +36,7 @@ export default function GraphView({ nodes, edges, categories, selectedId, onSele
   const focusEdges = useMemo(() => new Set(edges.filter(e => e.source === selectedId || e.target === selectedId).map(e => e.id)), [edges, selectedId]);
   const edgeColor = useCallback((e: EdgeAttrs) => selectedId && focusEdges.has(e.id) ? '#c9ef8c' : e.type === 'reference' ? '#53616b55' : e.type === 'soft' ? '#77939766' : '#a5b8ad88', [focusEdges, selectedId]);
   const fit = useCallback(() => {
-    if (mode === '2d') ref2.current?.zoomToFit(500, 80);
+    if (mode === '2d') ref2.current?.zoomToFit(500, size.width < 600 ? 165 : 140);
     else if (ref3.current && data.nodes.length) {
       // Fit actual node coordinates. Custom world-space dashed lines must not
       // influence the library's object-geometry bounding box.

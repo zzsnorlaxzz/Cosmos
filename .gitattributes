@@ -1,1 +1,4 @@
 * text=auto eol=lf
+site/assets/** -diff linguist-generated=true
+index.html linguist-generated=true
+.pages-manifest.json linguist-generated=true

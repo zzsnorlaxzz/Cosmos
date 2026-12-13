@@ -10,7 +10,11 @@
   "scripts": {
     "dev": "tsx watch server/index.ts",
     "start": "tsx server/index.ts --production",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node scripts/finalize-build.mjs dist",
+    "build:pages": "tsc --noEmit && vite build --mode pages && node scripts/finalize-build.mjs dist-pages",
+    "publish:pages": "npm run build:pages && node scripts/publish-pages.mjs",
+    "preview:pages": "vite preview --mode pages --host 127.0.0.1 --port 4318",
+    "test:pages": "playwright test --config playwright.pages.config.ts",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "analyze": "tsx scripts/analyze.ts",

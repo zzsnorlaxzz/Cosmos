@@ -1,1 +1,100 @@
-# Cosmos
+# Cosmos of Learning — Graph Explorer
+
+Obsidian 수학 개념의 **직접 선수 관계**를 바탕으로 계층을 계산하고 탐색하는 Windows 로컬 웹 앱. Phase 0–2 MVP다. Vault 원본은 읽기 전용이며 원격 서비스나 AI API 없이 실행한다.
+
+## 실행 (Windows PowerShell)
+
+Node.js **22.12 이상**(개발 검증: 26.11.1)이 필요하다. 이 README가 있는 프로젝트 폴더에서 실행한다.
+
+새 환경에서는 먼저 저장소를 내려받는다.
+
+```powershell
+git clone https://github.com/zzsnorlaxzz/Cosmos.git
+Set-Location Cosmos
+```
+
+```powershell
+npm ci
+if (!(Test-Path config/local.json)) { Copy-Item config/local.example.json config/local.json }
+notepad config/local.json
+```
+
+`vaultPath`에 노드 폴더의 절대 경로를 적는다. JSON에는 `D:/Obsidian/MyVault/Nodes`처럼 `/`를 쓰거나 `\\`로 역슬래시를 이스케이프한다. 현재 작업 환경의 경로 설정은 이미 로컬에 생성되어 있다.
+
+```powershell
+npm run dev
+```
+
+브라우저에서 [http://127.0.0.1:4317](http://127.0.0.1:4317)을 연다. 종료는 터미널에서 **Ctrl+C**. 4317 포트가 사용 중이면 기존 인스턴스를 종료하거나 `config/local.json`의 `port`를 변경한다.
+
+배포용 빌드를 로컬에서 실행하려면:
+
+```powershell
+npm run build
+npm start
+```
+
+두 방식 모두 `127.0.0.1`에만 바인딩한다. `vite preview` 대신 `npm start`를 사용해야 Vault API가 함께 실행된다. 최초 패키지 설치에는 네트워크가 필요하며, 이후 앱 실행에는 외부 네트워크가 필요하지 않다. npm 설치 정책에 따라 esbuild 설치 스크립트 경고가 보일 수 있다. 현재 검증 환경에서는 선택적 플랫폼 바이너리로 정상 빌드됐다.
+
+## MVP 기능
+
+- 설정 가능한 YAML/본문 파서, 재귀 읽기, 상대 경로 ID 및 한국어·별칭·동명이인 처리
+- hard / soft / reference 관계와 근거 보존. hard 간선만으로 depth·위상 순서·최장 선수 경로 계산
+- 순환/SCC·자기참조·누락·모호한 링크·중복·고립·연결 집단·필수 메타데이터 진단
+- 3D / 2D 계층 그래프, 방향 화살표, 범주 색상, hard 실선 / soft 점선
+- 검색·학교급·학년군·범주·depth·관계 유형·경고 필터, 선택과 전역 계층 유지
+- 노드 정보·Markdown/KaTeX 미리보기·관계 이동·Obsidian URI
+- 진단 패널, 수동 Vault 새로고침, 계층 간격/라벨 로컬 저장, 전체 보기·물리 정지/재실행
+
+순환이나 누락 때문에 depth를 확정할 수 없는 노드는 `null`로 유지하고 경고 색상과 별도 하단 띠로 배치한다. 연결 수는 중요도로 취급하지 않으며 MVP에서 모든 노드 크기는 동일하다. 자동 중요도는 미산출 상태다.
+
+**후속 범위:** Phase 3 중요도·전체 물리 슬라이더·탄성 계층, Phase 4 자유/선택 중심 모드·학습 경로 UI·진단 내보내기·분포 대시보드, Phase 5 파일 감시·증분 갱신·대규모 최적화. 구현된 최장 선수 경로 데이터는 API에서 제공하고, 강조 탐색 UI는 후속 범위다.
+
+## 테스트와 데이터 검증
+
+```powershell
+npm test
+npm run build
+npm run analyze
+```
+
+`analyze`의 실제 데이터 결과는 `local/analysis.json`, `local/diagnostics.json`에만 저장한다. 원본 내용은 기록/추적하지 않는다. 실제 파일 해시 검증은 조사 전후의 동일 파일 집합과 SHA-256을 비교한다.
+
+```powershell
+# 새 환경에서 조사 시작 전에 최초 한 번만 실행. 기존 기준값이 있으면 덮어쓰지 않는다.
+npm run verify:vault -- --baseline
+# 앱 실행·분석·검증 후 비교
+npm run verify:vault
+```
+
+브라우저 통합 테스트는 위 서버가 실행된 상태에서 별도 PowerShell 창으로 실행한다. 기본 테스트 포트는 4317이다.
+
+```powershell
+npx playwright install chromium
+npm run test:e2e
+```
+
+이미 설치된 Chrome을 사용하려면 브라우저 다운로드 대신:
+
+```powershell
+$env:PLAYWRIGHT_CHANNEL = 'chrome'
+npm run test:e2e
+```
+
+테스트는 가상 fixture만 코드에 포함한다. 실제 Vault 테스트는 로컬 API의 데이터를 동적으로 읽는다. 실제 화면 캡처·trace·결과는 Git 제외 폴더에 저장한다. `config/local.json`이 없는 자동 CI 환경에서는 단위 테스트와 빌드는 실행 가능하며, 실제 Vault E2E는 별도 로컬 설정과 서버가 필요하다.
+
+## GitHub 저장소
+
+저장소: [zzsnorlaxzz/Cosmos](https://github.com/zzsnorlaxzz/Cosmos). 사용자가 지정한 기존 **Public** 저장소에 Phase 0–2 MVP 소스·테스트·문서를 업로드했다. 기존 초기 커밋을 보존하며, 개발 중 생성한 Phase별 커밋은 독립 로컬 저장소에도 유지한다.
+
+`.gitignore`는 `config/local.json`, `local/`, `*.local.json`, `.env*`, `dist/`, `node_modules/`, 테스트 산출물을 제외한다. 원본 Vault는 프로젝트 밖에서 읽고 Git으로 복사하지 않는다. 실제 노드·본문·파일별 그래프 데이터·절대 경로는 커밋하지 않는다.
+
+## 문서
+
+- [Vault 조사](docs/vault-analysis.md)
+- [스키마 / 아키텍처 / 구현 계획](docs/implementation-plan.md)
+- [단계별 개발 기록](docs/progress.md)
+- [사용 설명](docs/user-manual.md)
+- [검증 결과](docs/validation.md)
+
+기술 스택의 정확한 버전은 `package.json`과 `package-lock.json`에 고정되어 있다. [Vite의 Node 요구 사항](https://vite.dev/guide/)과 [Force Graph의 2D/3D API](https://vasturiano.github.io/react-force-graph/)를 검토했고, 설치된 타입과 실제 빌드로 호환성을 확인했다.

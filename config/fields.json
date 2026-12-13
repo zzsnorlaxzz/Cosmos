@@ -1,0 +1,16 @@
+{
+  "title": ["title", "제목"],
+  "aliases": ["aliases", "별칭"],
+  "category": [],
+  "grade": ["학년"],
+  "schoolLevel": [],
+  "tags": ["tags", "태그"],
+  "manualImportance": ["importance", "중요도"],
+  "hardPrerequisites": [],
+  "softPrerequisites": [],
+  "required": ["유형", "학년", "성취기준"],
+  "prerequisiteSections": ["선수"],
+  "hardMarkers": ["필수"],
+  "softMarkers": ["권장"],
+  "schoolPrefixes": { "초": "초등학교", "중": "중학교", "고": "고등학교" }
+}

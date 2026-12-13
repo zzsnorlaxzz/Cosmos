@@ -1,7 +1,9 @@
-# 비공개 Vault 관리 설계안
+# 비공개 Vault 관리 계획과 이관 상태
 
 ## 사용자 선택과 범위
-사용자는 2026-12-13 원문을 별도 Private 저장소에서 관리하는 방식을 선택했다. 이 문서는 설계안이며, 아직 새 저장소를 만들거나 실제 원문을 업로드하지 않았다.
+사용자는 2026-12-13 원문을 별도 Private 저장소에서 관리하는 방식을 선택하고 [Cosmos_Private](https://github.com/zzsnorlaxzz/Cosmos_Private)를 생성했다. Private 및 쓰기 권한을 확인한 후 원문 191개와 .base 1개를 notes/로 이관했다. 192개 원문 파일은 원본·복사본·원격 Git blob 해시가 동일하며 원래 Vault는 변경하지 않았다. 비공개 저장소에 검사 명령과 GitHub Actions를 추가했고 첫 자동 검사가 성공했다. 실제 노트나 파일별 해시 목록은 이 Public 저장소에 넣지 않는다.
+
+이후 원문 수정의 기준 저장소는 Cosmos_Private이며 앱 코드의 기준 저장소는 Cosmos다. 로컬 그래프의 읽기 경로를 새 notes/로 연결했다. Obsidian 앱의 Vault 전환, 자동 양방향 동기화, 인증형 모바일 원문 열람은 아직 수행하지 않았다.
 
 현재 데이터는 Markdown 191개, 보기 정의 .base 1개, Obsidian 설정 JSON 5개로 총 197개 파일이다. 약 134KB이므로 현재 규모에는 일반 Git으로 충분하다.
 
@@ -10,11 +12,11 @@
 | 저장소 | 공개 범위 | 역할 |
 |---|---|---|
 | zzsnorlaxzz/Cosmos | 기존 Public 유지 | 앱 소스·알고리즘·공개 예제·HTML 배포 |
-| Cosmos-vault (가칭, 미생성) | Private | 실제 노트·선수 관계·검토 이력·비공개 검사 결과 |
+| zzsnorlaxzz/Cosmos_Private | Private | 실제 노트·선수 관계·검토 이력·비공개 검사 결과 |
 
 비공개 저장소 구조:
 
-    Cosmos-vault/
+    Cosmos_Private/
       notes/
         01 .../
         02 .../
@@ -52,7 +54,7 @@ Private 저장소는 공개 Pages에 자동 연결되지 않는다. Private 저�
 
 계정/조직의 기능 및 배포 환경을 확인하기 전에는 로그인형 비공개 웹 열람을 구현 완료로 간주하지 않는다. 유료 호스팅이나 외부 AI API는 필수 조건으로 두지 않는다.
 
-## 먼저 구현할 작업
-비공개 저장소 구성 → 원문 복사 및 해시 검증 → 검사·커밋 흐름 → 로컬 읽기 경로 연결 → 필요 시 로그인형 모바일 열람 순서다. Public 앱에는 설계와 도구만 반영하고 실제 노트는 넣지 않는다.
+## 진행 상태와 다음 작업
+비공개 저장소 구성, 원문 복사/해시 검증, 검사·커밋 흐름, 로컬 그래프 읽기 경로 연결을 완료했다. Git 명령줄에 별도 인증이 없어 연결된 GitHub 계정으로 업로드했고 로컬 작업본은 같은 원격 Git 객체 이력으로 구성했다. CLI로 동기화하려면 GitHub 인증이 필요할 수 있다. 다음 단계는 사용자의 작업 방식에 맞춘 Obsidian 작업본 전환과, 필요 시 인증형 모바일 원문 열람이다. Public 앱에는 설계와 도구만 반영하고 실제 노트는 넣지 않는다.
 
 근거: [GitHub Pages 게시 범위](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site), [비공개 Pages의 접근 제어 조건](https://docs.github.com/en/enterprise-cloud@latest/pages/getting-started-with-github-pages/about-privately-published-github-pages-sites).

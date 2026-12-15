@@ -12,6 +12,8 @@ Obsidian 수학 개념의 **직접 선수 관계**를 바탕으로 계층을 계
 
 PC의 191개 노트를 휴대폰에서 보려면, 아래 로컬 앱에서 `내 노트` → `내 노트 묶음 내려받기`로 JSON을 저장한다. 파일을 휴대폰으로 옮긴 뒤 웹 앱에서 선택한다. 이 JSON에는 본문이 포함되므로 개인 파일로 보관하며 GitHub에는 올리지 않는다.
 
+**작업 폴더에서 Markdown 편집.** 데스크톱 Chrome 또는 Edge에서 **내 노트 → 작업 폴더 열기**를 선택하고, 편집용 폴더에 읽기·쓰기 권한을 허용합니다. 원본 Vault와 별도의 빈 폴더에서 시작할 수 있습니다. **개념 추가**로 새 파일을 만들거나, 노드를 선택하고 **Markdown 편집**을 누릅니다. **폴더에 저장**(Ctrl+S 또는 Cmd+S)을 누르면 폴더의 `.md` 파일과 그래프에 반영됩니다. `[[`를 입력하면 기존 노트를 경로와 함께 검색할 수 있습니다. 편집 중 다른 앱에서 같은 파일을 바꾸면 Cosmos가 저장을 멈추고 입력 내용을 유지합니다. 브라우저를 다시 열면 작업 폴더를 다시 선택하세요.
+
 ## GitHub Pages를 고친 내용
 
 | 고친 부분 | 쉽게 말하면 |
@@ -52,7 +54,7 @@ if (!(Test-Path config/local.json)) { Copy-Item config/local.example.json config
 notepad config/local.json
 ```
 
-`vaultPath`에 노드 폴더의 절대 경로를 적는다. JSON에는 `D:/Obsidian/MyVault/Nodes`처럼 `/`를 쓰거나 `\\`로 역슬래시를 이스케이프한다. 현재 작업 환경의 경로 설정은 이미 로컬에 생성되어 있다.
+`vaultPath`에 노드 폴더의 절대 경로를 적는다. JSON에는 `D:/Obsidian/MyVault/Nodes`처럼 `/`를 쓰거나 `\`로 역슬래시를 이스케이프한다. 현재 작업 환경의 경로 설정은 이미 로컬에 생성되어 있다.
 
 ```powershell
 npm run dev

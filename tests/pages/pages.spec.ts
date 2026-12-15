@@ -55,3 +55,69 @@ test('portable JSON accepts metadata, rejects duplicates without erasing current
   await page.getByTestId('notes-input').setInputFiles({ name: 'duplicate.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(broken)) });
   await expect(page.getByRole('alert').last()).toContainText('같은 경로'); await expect(page.getByTestId('graph-canvas')).toHaveAttribute('data-node-count', '7');
 });
+
+test('folder workspace creates and edits Markdown, keeping an outside change intact', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'The local folder picker is a desktop feature.');
+  // Supply a real browser file-system directory without opening the native picker dialog.
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showDirectoryPicker', {
+      value: async () => (await navigator.storage.getDirectory()).getDirectoryHandle('work', { create: true }),
+    });
+  });
+  const writes: string[] = [];
+  page.on('request', request => {
+    if (!['GET', 'HEAD'].includes(request.method())) writes.push(request.url());
+  });
+
+  async function openFolder() {
+    await page.getByRole('button', { name: '2D', exact: true }).click();
+    await page.getByRole('button', { name: '내 노트', exact: true }).click();
+    await page.getByRole('button', { name: '작업 폴더 열기' }).click();
+    await expect(page.getByTestId('data-source')).toContainText('work');
+  }
+
+  async function readNote() {
+    return page.evaluate(async () => {
+      const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle('work');
+      const note = await directory.getFileHandle('첫 개념.md');
+      return (await note.getFile()).text();
+    });
+  }
+
+  await page.goto('./');
+  await openFolder();
+  await expect(page.getByTestId('graph-canvas')).toHaveAttribute('data-node-count', '0');
+  await page.getByRole('button', { name: '개념 추가' }).click();
+  await page.getByRole('textbox', { name: '파일 이름' }).fill('첫 개념');
+  const markdown = page.getByRole('textbox', { name: 'Markdown 원문' });
+  await markdown.fill('# 첫 제목\n\n가상 내용');
+  await page.getByRole('button', { name: '폴더에 저장' }).click();
+  await expect(page.getByRole('status')).toHaveText('폴더에 저장됨');
+  await expect(page.getByTestId('graph-canvas')).toHaveAttribute('data-node-count', '1');
+  expect(await readNote()).toBe('# 첫 제목\n\n가상 내용');
+  await page.getByRole('button', { name: '편집 닫기' }).click();
+
+  await page.reload();
+  await openFolder();
+  await page.getByRole('textbox', { name: '노드 검색' }).fill('첫 제목');
+  await page.locator('.search-results button').first().click();
+  await page.getByRole('button', { name: 'Markdown 편집', exact: true }).click();
+  await markdown.fill('# 바뀐 제목');
+  await markdown.press('Control+s');
+  await expect(page.getByRole('status')).toHaveText('폴더에 저장됨');
+  expect(await readNote()).toBe('# 바뀐 제목');
+
+  await page.evaluate(async () => {
+    const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle('work');
+    const note = await directory.getFileHandle('첫 개념.md');
+    const writable = await note.createWritable();
+    await writable.write('# 외부 수정');
+    await writable.close();
+  });
+  await markdown.fill('# 브라우저 수정');
+  await page.getByRole('button', { name: '폴더에 저장' }).click();
+  await expect(page.getByRole('alert')).toContainText('다른 곳에서 파일이 수정');
+  await expect(markdown).toHaveValue('# 브라우저 수정');
+  expect(await readNote()).toBe('# 외부 수정');
+  expect(writes).toEqual([]);
+});

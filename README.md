@@ -54,7 +54,7 @@ if (!(Test-Path config/local.json)) { Copy-Item config/local.example.json config
 notepad config/local.json
 ```
 
-`vaultPath`에 노드 폴더의 절대 경로를 적는다. JSON에는 `D:/Obsidian/MyVault/Nodes`처럼 `/`를 쓰거나 `\`로 역슬래시를 이스케이프한다. 현재 작업 환경의 경로 설정은 이미 로컬에 생성되어 있다.
+`vaultPath`에 노드 폴더의 절대 경로를 적는다. JSON에는 `D:/Obsidian/MyVault/Nodes`처럼 `/`를 쓰거나 `\\`로 역슬래시를 이스케이프한다. 현재 작업 환경의 경로 설정은 이미 로컬에 생성되어 있다.
 
 ```powershell
 npm run dev

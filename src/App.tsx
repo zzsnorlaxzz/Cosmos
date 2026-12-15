@@ -92,7 +92,7 @@ export default function App() {
           <div className="node-hero"><div className="eyebrow" style={{ color: colors[categories.indexOf(selected.category) % colors.length] }}>{selected.category.replace(/^\d+\s*/, '')}</div><h2 data-testid="selected-title">{selected.title}</h2><div className="chips"><span>{selected.schoolLevel ?? '학교급 미상'}</span><span>{selected.grade ?? '학년 미상'}</span>{selected.depthStatus !== 'confirmed' && <span className="warning-chip">{depthLabels[selected.depthStatus]}</span>}</div><p className="note-path">{selected.relativePath}</p>{source === 'folder' && <button className="text-button edit-note" disabled={loading} onClick={() => {
             const markdown = folderNote(selected.relativePath);
             if (markdown !== undefined) setEditing({ path: selected.relativePath, markdown });
-          }}>Markdown 편집</button>}</div>
+          }}>개념 편집</button>}</div>
           <div className="node-metrics"><div><span>계층 높이</span><strong>{selected.depth ?? '—'}<small> LEVEL</small></strong></div><div><span>직접 후속</span><strong>{selected.outDegree}<small> 개념</small></strong></div></div>
           <div className="detail-section"><div className="section-caption">개념 미리보기<button className="text-button" onClick={() => setPreview(!preview)}>{preview ? '요약 보기' : '원문 보기'}</button></div>{preview ? <NotePreview node={selected} onLink={navigate}/> : <NotePreview node={{ ...selected, body: selected.description || '본문 요약이 없습니다.' }} onLink={navigate}/>}</div>
           <div className="detail-section"><div className="section-caption"><span><ArrowDown size={12}/>직접 선수 개념</span><span>{selected.hardPrerequisites.length}</span></div>{linksList(selected.hardPrerequisites, '직접 선수 개념이 없는 기초 개념입니다.')}</div>

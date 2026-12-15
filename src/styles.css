@@ -72,3 +72,17 @@
 @media (max-width: 600px) {
   .details-panel.editing-panel { width: 100%; }
 }
+
+.editor-content { overflow-y: auto; }
+.editor-fields { display: flex; flex-direction: column; gap: 10px; flex: 1; padding: 0; margin: 0; border: 0; min-inline-size: 0; }
+.editor-hero { padding: 0 0 12px; }
+.editor-hero .concept-title { font-size: 20px; font-weight: 650; }
+.concept-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.editor-tools { display: flex; justify-content: flex-end; gap: 12px; }
+.editor-tools button, .formula-actions { display: flex; align-items: center; gap: 5px; }
+.editor-markdown textarea, .formula-input textarea { min-height: 96px; }
+.formula-input { padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: #13171c; }
+.formula-input textarea { display: block; width: 100%; min-height: 48px; margin-top: 5px; padding: 6px; background: #191e24; color: inherit; border: 1px solid var(--line); border-radius: 4px; font: inherit; }
+.formula-actions { justify-content: flex-end; gap: 10px; }
+.formula-preview { overflow-x: auto; padding: 6px 0; }
+.editor-error { color: #f4a6a6; }

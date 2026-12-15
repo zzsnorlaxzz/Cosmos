@@ -1,11 +1,11 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useRef, useState } from 'react';
 import { Search, SlidersHorizontal, RefreshCw, Maximize2, Settings2, ChevronDown, ArrowUpRight, ArrowUp, ArrowDown, X, Orbit, Network, Layers3, CircleHelp, TriangleAlert, Check, ExternalLink, PanelLeftClose, FolderOpen, Plus } from 'lucide-react';
 import { useGraph } from './hooks/useGraph';
 import { filterGraph } from './graph/filter';
 import NotePreview from './components/NotePreview';
 import GraphBoundary from './components/GraphBoundary';
 import DataPanel from './components/DataPanel';
-import MarkdownEditor from './components/MarkdownEditor';
+import MarkdownEditor, { type ConceptEditorHandle } from './components/MarkdownEditor';
 import type { EdgeType, GraphNode } from './types';
 import type { ViewMode } from './visualization/GraphView';
 const GraphView = lazy(() => import('./visualization/GraphView'));
@@ -24,6 +24,8 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false), [diagnosticsOpen, setDiagnosticsOpen] = useState(false), [leftOpen, setLeftOpen] = useState(() => !window.matchMedia('(max-width: 850px)').matches);
   const [dataOpen, setDataOpen] = useState(false);
   const [editing, setEditing] = useState<{ path: string | null; markdown?: string } | null>(null);
+  const [graphPicking, setGraphPicking] = useState(false);
+  const editor = useRef<ConceptEditorHandle>(null);
   const [settings, setSettings] = useState(readSettings), [notice, setNotice] = useState('');
   const [preview, setPreview] = useState(false);
   const categories = useMemo(() => [...new Set(graph?.nodes.map(n => n.category) ?? [])].sort((a, b) => a.localeCompare(b, 'ko')), [graph]);
@@ -63,7 +65,7 @@ export default function App() {
       <button className="icon-button fullscreen-button" aria-label="전체화면" onClick={() => { const action = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); void action.catch(() => setNotice('이 브라우저에서는 전체화면을 사용할 수 없습니다.')); }}><Maximize2 size={17}/></button>
       <button className={`icon-button ${settingsOpen ? 'is-on' : ''}`} aria-label="설정" onClick={() => setSettingsOpen(!settingsOpen)}><Settings2 size={18}/></button>
     </header>
-    <div className={`workspace ${leftOpen ? '' : 'left-closed'}`}>
+    <div className={`workspace ${leftOpen ? '' : 'left-closed'} ${graphPicking ? 'picking-connection' : ''}`}>
       <aside className="filters-panel" aria-label="필터"><div className="panel-title"><span><SlidersHorizontal size={15}/>탐색 필터</span><button className="text-button" onClick={resetFilters}>초기화</button><button className="icon-button mobile-filter" aria-label="필터 닫기" onClick={() => setLeftOpen(false)}><X size={16}/></button></div>
         <div className="filter-scroll"><div className="filter-block"><div className="section-caption">교육과정 <ChevronDown size={13}/></div><label className="field-label">학교급<select aria-label="학교급" value={schoolLevel} onChange={e => setSchoolLevel(e.target.value)}><option value="">전체 학교급</option>{schools.map(s => <option key={s}>{s}</option>)}</select></label><label className="field-label">학년 / 학년군<select aria-label="학년" value={grade} onChange={e => setGrade(e.target.value)}><option value="">전체 학년</option>{grades.map(g => <option key={g}>{g}</option>)}</select></label></div>
         <div className="filter-block categories"><div className="section-caption">범주 <span>{categories.length}</span></div><button className={`category-row all-row ${!categoryFilter.length ? 'chosen' : ''}`} onClick={() => setCategoryFilter([])}><span className="check-box">{!categoryFilter.length && <Check size={10}/>}</span><span>모든 범주</span><small>{graph?.nodes.length ?? '—'}</small></button>{categories.map((c,i) => <button className={`category-row ${categoryFilter.includes(c) ? 'chosen' : ''}`} key={c} onClick={() => setCategoryFilter(prev => prev.includes(c) ? prev.filter(v => v !== c) : [...prev, c])} aria-pressed={categoryFilter.includes(c)}><span className="check-box">{categoryFilter.includes(c) && <Check size={10}/>}</span><span className="small-dot" style={{ background: colors[i % colors.length] }}/><span className="category-name">{c.replace(/^\d+\s*/, '')}</span><small>{categoryCount[c]}</small></button>)}</div>
@@ -74,14 +76,23 @@ export default function App() {
       <main className="graph-stage"><div className="stage-heading"><div><div className="eyebrow">THE KNOWLEDGE ATLAS</div><h1>배움의 연결을 따라</h1><p>기초에서 심화까지, 수학 개념의 선수 구조를 탐색하세요.</p></div><span className="mode-badge"><Layers3 size={13}/>{mode === '3d' ? '3D' : '2D'} 계층 그래프</span></div>
         <div className="source-toolbar"><span data-testid="data-source">{source === 'demo' ? '가상 예제 · 실제 Vault 아님' : source === 'files' ? '내 노트 · 기기 안에서만 사용' : source === 'folder' ? '작업 폴더 · ' + folderName : '내 Vault · 로컬 연결'}</span><button disabled={!!editing} onClick={() => setDataOpen(true)}><FolderOpen size={13}/>내 노트</button>{source === 'folder' && <button disabled={loading || !!editing} onClick={() => setEditing({ path: null })}><Plus size={14}/>개념 추가</button>}</div>
         <button className="panel-toggle" aria-label="필터 패널 토글" title="필터 패널 토글" onClick={() => setLeftOpen(!leftOpen)}><PanelLeftClose size={15}/></button>
-        {graph && <GraphBoundary key={mode} fallback2D={() => setMode('2d')}><Suspense fallback={<div className="loading-state">그래프 렌더러를 준비하고 있습니다…</div>}><GraphView nodes={filtered.nodes} edges={filtered.edges} categories={categories} selectedId={selectedId} onSelect={select} mode={mode} layerSpacing={settings.spacing} labels={settings.labels}/></Suspense></GraphBoundary>}
+        {graphPicking && <div className="graph-pick" role="status">
+          <span>그래프에서 연결할 개념을 누르세요.</span>
+          <button type="button" onClick={() => setGraphPicking(false)}>취소</button>
+        </div>}
+        {graph && <GraphBoundary key={mode} fallback2D={() => setMode('2d')}><Suspense fallback={<div className="loading-state">그래프 렌더러를 준비하고 있습니다…</div>}><GraphView nodes={filtered.nodes} edges={filtered.edges} categories={categories} selectedId={selectedId} onSelect={id => {
+          const node = nodeMap.get(id);
+          if (graphPicking && node) editor.current?.selectGraphNode(node);
+          else select(id);
+        }} mode={mode} layerSpacing={settings.spacing} labels={settings.labels}/></Suspense></GraphBoundary>}
         {!graph && <div className="loading-state">{error || '로컬 Vault를 읽고 있습니다…'}{error && <button className="primary-button" onClick={() => void refresh()}>다시 시도</button>}</div>}
         {graph && <><div className="axis-hint"><ArrowUp size={14}/><span>심화</span><i/><span>기초</span></div><div className="canvas-bottom"><span><span className="live-dot"/> {filtered.nodes.length}개 개념 표시</span><span>{mode === '3d' ? '드래그 회전 · 우클릭 이동 · 스크롤 확대' : '드래그 이동 · 스크롤 확대 · 클릭 선택'}</span></div></>}
         {selectedId && !filtered.nodes.some(n => n.id === selectedId) && <div className="graph-notice">선택한 개념이 현재 필터에서 숨겨져 있습니다. <button onClick={resetFilters}>필터 초기화</button></div>}
         {(notice || (error && graph)) && <div className="toast" role="status">{notice || error}<button aria-label="알림 닫기" onClick={() => setNotice('')}><X size={14}/></button></div>}
       </main>
       <aside className={editing ? 'details-panel editing-panel' : 'details-panel'} aria-label={editing ? '개념 편집' : '노드 정보'}>
-        {editing ? <MarkdownEditor initialPath={editing.path} initialMarkdown={editing.markdown} nodes={graph?.nodes ?? []} onClose={() => setEditing(null)}
+        {editing ? <MarkdownEditor ref={editor} graphPicking={graphPicking} onGraphPicking={setGraphPicking}
+          initialPath={editing.path} initialMarkdown={editing.markdown} nodes={graph?.nodes ?? []} onClose={() => { setGraphPicking(false); setEditing(null); }}
           onSave={async (path, filename, markdown) => {
             const savedPath = await saveFolderNote(path, filename, markdown);
             select(savedPath);

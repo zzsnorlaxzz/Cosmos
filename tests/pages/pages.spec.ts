@@ -103,6 +103,7 @@ test('folder workspace creates and edits Markdown, keeping an outside change int
   await formula.getByRole('checkbox', { name: '별도 줄에 표시' }).check();
   await formula.getByRole('button', { name: '수식 삽입' }).click();
   await expect(description).toHaveValue('가상 내용 $\\frac{1}{2}$\n\n$$\nx^2\n$$');
+  await expect(page.getByRole('region', { name: '개념 설명 미리보기' }).locator('.katex')).toHaveCount(2);
   await page.getByRole('button', { name: '폴더에 저장' }).click();
   await expect(page.getByRole('status')).toHaveText('폴더에 저장됨');
   await expect(page.getByTestId('graph-canvas')).toHaveAttribute('data-node-count', '1');
@@ -136,4 +137,67 @@ test('folder workspace creates and edits Markdown, keeping an outside change int
   await expect(markdown).toHaveValue('# 브라우저 수정');
   expect(await readNote()).toBe('# 외부 수정');
   expect(writes).toEqual([]);
+});
+
+test('links a new concept through search and the graph, then reloads saved relationships', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'The local folder picker is a desktop feature.');
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showDirectoryPicker', {
+      value: async () => {
+        const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle('links', { create: true });
+        const file = await directory.getFileHandle('기초.md', { create: true });
+        if (!(await file.getFile()).size) {
+          const writable = await file.createWritable();
+          await writable.write('# 기초 개념');
+          await writable.close();
+        }
+        return directory;
+      },
+    });
+  });
+  await page.goto('./');
+  await page.getByRole('button', { name: '2D', exact: true }).click();
+  await page.getByRole('button', { name: '내 노트', exact: true }).click();
+  await page.getByRole('button', { name: '작업 폴더 열기' }).click();
+  const canvas = page.getByTestId('graph-canvas').locator('canvas');
+  await canvas.waitFor();
+  await page.getByRole('button', { name: '개념 추가' }).click();
+  await page.getByRole('textbox', { name: '제목', exact: true }).fill('후속 개념');
+  const chooser = page.getByRole('region', { name: '개념 연결' });
+  const kind = chooser.getByRole('combobox', { name: '연결 종류' });
+  await chooser.getByRole('textbox', { name: '연결할 개념 검색' }).fill('기초');
+  await chooser.getByRole('button', { name: '기초 개념 기초.md' }).click();
+  await expect(chooser.getByRole('list', { name: '필수 선수 목록' })).toContainText('기초 개념');
+
+  await kind.selectOption('reference');
+  await chooser.getByRole('button', { name: '그래프에서 선택' }).click();
+  await expect(page.getByText('그래프에서 연결할 개념을 누르세요.')).toBeVisible();
+  // With one foundation node, fit puts it in the canvas center.
+  await expect(async () => {
+    const rect = await canvas.boundingBox();
+    expect(rect).not.toBeNull();
+    await page.mouse.move(rect!.x + rect!.width / 2, rect!.y + rect!.height / 2);
+    await page.mouse.click(rect!.x + rect!.width / 2, rect!.y + rect!.height / 2);
+    await expect(chooser.getByRole('list', { name: '일반 참조 목록' })).toContainText('기초 개념', { timeout: 500 });
+  }).toPass({ timeout: 10000 });
+  await page.getByRole('button', { name: '폴더에 저장' }).click();
+  await expect(page.getByRole('status')).toHaveText('폴더에 저장됨');
+  await page.getByRole('button', { name: '편집 닫기' }).click();
+  await expect(page.getByTestId('selected-title')).toHaveText('후속 개념');
+  await expect(page.getByRole('button', { name: '기초 개념', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '개념 편집', exact: true }).click();
+  await kind.selectOption('reference');
+  await expect(chooser.getByRole('list', { name: '일반 참조 목록' })).toContainText('기초 개념');
+  await chooser.getByRole('button', { name: '기초 개념 연결 해제' }).click();
+  await expect(chooser.getByRole('list', { name: '일반 참조 목록' })).toHaveCount(0);
+  await page.getByRole('button', { name: '폴더에 저장' }).click();
+  await expect(page.getByRole('status')).toHaveText('폴더에 저장됨');
+  const saved = await page.evaluate(async () => {
+    const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle('links');
+    const file = await directory.getFileHandle('후속 개념.md');
+    return (await file.getFile()).text();
+  });
+  expect(saved).toContain('## 선수');
+  expect(saved).toContain('(필수)');
+  expect(saved).not.toContain('## 참조');
 });

@@ -1,11 +1,23 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { FilePenLine, Save, Sigma, X } from 'lucide-react';
-import type { GraphNode } from '../types';
+import type { Ref } from 'react';
+import type { EdgeType, GraphNode } from '../types';
 
 import { filenameFromTitle, readConceptMarkdown } from '../data/conceptMarkdown';
+import { createNoteLinkResolver } from '../graph/builder';
+import { parseNote } from '../parser/markdown';
+import mapping from '../../config/fields.json';
+import { readConceptRelations, splitWikiLink, wikiLink, writeConceptRelations } from '../data/conceptRelations';
+import ConceptConnections, { type VisibleRelation } from './ConceptConnections';
 import FormulaInput from './FormulaInput';
+import { MarkdownContent } from './NotePreview';
+
+export interface ConceptEditorHandle { selectGraphNode: (node: GraphNode) => void; }
 
 interface Props {
+  ref?: Ref<ConceptEditorHandle>;
+  graphPicking: boolean;
+  onGraphPicking: (picking: boolean) => void;
   initialPath: string | null;
   initialMarkdown?: string;
   nodes: GraphNode[];
@@ -13,19 +25,7 @@ interface Props {
   onClose: () => void;
 }
 
-function wikiLink(from: string | null, to: GraphNode) {
-  const source = from?.split('/').slice(0, -1) ?? [];
-  const target = to.relativePath.split('/');
-  while (source.length && source[0] === target[0]) {
-    source.shift();
-    target.shift();
-  }
-  const path = [...source.map(() => '..'), ...target].map(encodeURIComponent).join('/');
-  const label = to.title.replace(/[\[\]|\r\n]/g, ' ').trim();
-  return '[[' + path + (label ? '|' + label : '') + ']]';
-}
-
-export default function MarkdownEditor({ initialPath, initialMarkdown, nodes, onSave, onClose }: Props) {
+export default function MarkdownEditor({ ref, graphPicking, onGraphPicking, initialPath, initialMarkdown, nodes, onSave, onClose }: Props) {
   const [path, setPath] = useState(initialPath);
   const [markdown, setMarkdown] = useState(() => (initialMarkdown ?? '').replace(/\r\n?/g, '\n'));
   const [lastSaved, setLastSaved] = useState(markdown);
@@ -37,7 +37,36 @@ export default function MarkdownEditor({ initialPath, initialMarkdown, nodes, on
   const [formula, setFormula] = useState<{ start: number; end: number; initialValue: string } | null>(null);
   const concept = useMemo(() => readConceptMarkdown(markdown, path), [markdown, path]);
   const showRaw = raw || !concept;
-  const content = showRaw ? markdown : concept.body;
+  const body = concept?.body ?? '';
+  const { description, relations } = useMemo(() => readConceptRelations(body), [body]);
+  const [kind, setKind] = useState<EdgeType>('hard');
+  const content = showRaw ? markdown : description;
+  const preview = useDeferredValue(description);
+  const from = path ?? '새 개념.md';
+  const candidates = useMemo(() => nodes.filter(node => node.id !== path), [nodes, path]);
+  const resolve = useMemo(() => createNoteLinkResolver(nodes), [nodes]);
+  const visibleRelations = useMemo(() => {
+    if (!concept) return [];
+    const visible: VisibleRelation[] = [];
+    const relationKey = (type: EdgeType, path: string) => type + ':' + path;
+    const seen = new Set<string>();
+    const byId = new Map(nodes.map(node => [node.id, node]));
+    function add(type: EdgeType, name: string, label?: string, managedIndex?: number) {
+      const ids = resolve(name, from);
+      const node = ids.length === 1 ? byId.get(ids[0]) : undefined;
+      const path = node?.relativePath ?? name;
+      const key = relationKey(type, path);
+      if (seen.has(key)) return;
+      seen.add(key);
+      visible.push({ type, label: node?.title ?? label ?? name, path, managedIndex });
+    }
+    for (const link of parseNote(from, concept.prefix + description, mapping).links) add(link.type, link.target);
+    relations.forEach(({ type, link }, index) => {
+      const { target, label } = splitWikiLink(link);
+      add(type, target, label, index);
+    });
+    return visible;
+  }, [concept, description, from, nodes, relations, resolve]);
   const field = useRef<HTMLTextAreaElement>(null);
   const inFlight = useRef(false);
   const dirty = markdown !== lastSaved;
@@ -61,6 +90,7 @@ export default function MarkdownEditor({ initialPath, initialMarkdown, nodes, on
     if (inFlight.current || (path && markdown === lastSaved)) return;
     inFlight.current = true;
     setSaving(true);
+    onGraphPicking(false);
     setError('');
     setMessage('');
     setCursor(null);
@@ -68,6 +98,14 @@ export default function MarkdownEditor({ initialPath, initialMarkdown, nodes, on
       const originalUsesCRLF = initialMarkdown?.includes('\r\n') && !initialMarkdown.replace(/\r\n/g, '').includes('\n');
       const filename = path ?? filenameFromTitle(concept?.title ?? '');
       if (!filename) throw new Error('파일 이름으로 사용할 개념 제목을 입력하세요.');
+      if (relations.length) {
+        const savedLinks = parseNote(from, markdown, mapping).links;
+        const missing = relations.some(({ type, link }) => {
+          const { target } = splitWikiLink(link);
+          return !savedLinks.some(candidate => candidate.type === type && candidate.target === target);
+        });
+        if (missing) throw new Error('연결을 저장할 수 없습니다. 설명의 코드 블록이나 주석을 닫아 주세요.');
+      }
       const savedPath = await onSave(path, filename, originalUsesCRLF ? markdown.replace(/\n/g, '\r\n') : markdown);
       setPath(savedPath);
       setLastSaved(markdown);
@@ -88,7 +126,7 @@ export default function MarkdownEditor({ initialPath, initialMarkdown, nodes, on
   }
 
   function updateContent(next: string) {
-    setMarkdown(showRaw ? next : concept.prefix + next);
+    setMarkdown(showRaw ? next : concept.prefix + writeConceptRelations(next, relations));
     setMessage('');
     setError('');
   }
@@ -111,8 +149,32 @@ export default function MarkdownEditor({ initialPath, initialMarkdown, nodes, on
     focusContent(link.index + replacement.length);
   }
 
+  function addRelation(node: GraphNode) {
+    if (!concept || showRaw || formula || saving) return;
+    onGraphPicking(false);
+    const previous = visibleRelations.find(relation => relation.path === node.relativePath && relation.type === kind);
+    if (node.id === path || previous) {
+      setError(node.id === path ? '현재 작성 중인 개념은 선택할 수 없습니다.' : '이미 연결한 개념입니다.');
+      return;
+    }
+    const next = [...relations, { type: kind, link: wikiLink(path, node) }];
+    const updated = concept.prefix + writeConceptRelations(description, next);
+    const parsed = parseNote(from, updated, mapping);
+    if (!parsed.links.some(link => link.type === kind && resolve(link.target, from).includes(node.id))) {
+      setError('설명의 코드 블록이나 주석이 닫혀 있는지 확인하세요.');
+      return;
+    }
+    setMarkdown(updated);
+    setError('');
+    setMessage('');
+    setCursor(null);
+  }
+
+  useImperativeHandle(ref, () => ({ selectGraphNode: addRelation }));
+
   function openFormula() {
     if (saving || formula || !field.current) return;
+    onGraphPicking(false);
     const minimum = showRaw ? concept?.prefix.length ?? 0 : 0;
     const start = Math.max(field.current.selectionStart, minimum);
     const end = Math.max(field.current.selectionEnd, start);
@@ -143,7 +205,7 @@ export default function MarkdownEditor({ initialPath, initialMarkdown, nodes, on
       event.preventDefault();
       openFormula();
     }
-    if (event.key === 'Escape') setCursor(null);
+    if (event.key === 'Escape') { setCursor(null); if (graphPicking) onGraphPicking(false); }
   }}>
     <div className="panel-title">
       <span><FilePenLine size={15}/>{path ? '개념 살펴보기' : '새 개념'}</span>
@@ -168,8 +230,14 @@ export default function MarkdownEditor({ initialPath, initialMarkdown, nodes, on
           </div>
         </div>}
         {path && <p className="note-path">{path}</p>}
+        {!showRaw && <ConceptConnections nodes={candidates} relations={visibleRelations} kind={kind} onKind={setKind}
+          picking={graphPicking} onPick={onGraphPicking} onAdd={addRelation} onRemove={index => {
+            setMarkdown(concept.prefix + writeConceptRelations(description, relations.filter((_, current) => current !== index)));
+            setError('');
+            setMessage('');
+          }}/>}
         <div className="section-caption editor-tools">
-          <button type="button" className="text-button" disabled={!concept} onClick={() => { setRaw(!raw); setCursor(null); }}>
+          <button type="button" className="text-button" disabled={!concept} onClick={() => { setRaw(!raw); setCursor(null); onGraphPicking(false); }}>
             {showRaw ? '양식 보기' : '원문 보기'}
           </button>
           <button type="button" className="text-button" aria-keyshortcuts="Control+Shift+E Meta+Shift+E" title="Ctrl/Cmd+Shift+E" onClick={openFormula}><Sigma size={14}/>수식</button>
@@ -191,6 +259,10 @@ export default function MarkdownEditor({ initialPath, initialMarkdown, nodes, on
           {node.title}<small>{node.relativePath}</small>
         </button>)}
       </div>}
+      {!showRaw && preview.trim() && <section className="explanation-preview" aria-label="개념 설명 미리보기">
+        <h3>설명 미리보기</h3>
+        <MarkdownContent markdown={preview}/>
+      </section>}
     </div>
     <div className="editor-actions">
       <button className="primary-button" disabled={saving || !!formula || (!!path && !dirty)} type="submit"><Save size={15}/>{saving ? '저장 중' : '폴더에 저장'}</button>

@@ -4,17 +4,35 @@ import { normalizePath } from '../parser/markdown';
 import { analyzeHierarchy } from '../algorithms/hierarchy';
 
 const key = (value: string) => normalizePath(value).toLocaleLowerCase('en-US');
+export function createNoteLinkResolver(notes: Pick<ParsedNote, 'id' | 'title' | 'aliases'>[]) {
+  const canonical = new Map<string, string[]>(), names = new Map<string, Set<string>>();
+  for (const note of notes) {
+    const path = key(note.id.replace(/\.md$/i, ''));
+    canonical.set(path, [...canonical.get(path) ?? [], note.id]);
+    for (const name of [basename(note.id), note.title, ...note.aliases]) {
+      const normalized = key(name);
+      const ids = names.get(normalized) ?? new Set<string>();
+      ids.add(note.id);
+      names.set(normalized, ids);
+    }
+  }
+  return (target: string, from: string) => {
+    const name = normalizePath(target).replace(/\.md$/i, '');
+    for (const candidate of [joinPath(dirname(from), name), name]) {
+      const found = canonical.get(key(candidate));
+      if (found) return found;
+    }
+    return name.includes('/') ? [] : [...names.get(key(name)) ?? []];
+  };
+}
 export function buildGraph(notes: ParsedNote[], vaultRoot = ''): GraphData {
   const started = performance.now(), diagnostics: Diagnostic[] = notes.flatMap(n => n.diagnostics);
-  const canonical = new Map<string, string[]>(), names = new Map<string, Set<string>>();
-  const addName = (name: string, id: string) => { const k = key(name); if (!names.has(k)) names.set(k, new Set()); names.get(k)!.add(id); };
   const unique: ParsedNote[] = [], seenIds = new Set<string>();
   for (const note of notes) {
     if (seenIds.has(note.id)) { diagnostics.push({ code: 'duplicate-node', severity: 'error', nodeId: note.id, message: '중복 노드 ID' }); continue; }
     seenIds.add(note.id); unique.push(note);
-    const k = key(note.id.replace(/\.md$/i, '')); canonical.set(k, [...canonical.get(k) ?? [], note.id]);
-    for (const name of [basename(note.id), note.title, ...note.aliases]) addName(name, note.id);
   }
+  const resolve = createNoteLinkResolver(unique);
   const titles = new Map<string, string[]>();
   for (const note of unique) titles.set(key(note.title), [...titles.get(key(note.title)) ?? [], note.id]);
   for (const group of titles.values()) if (group.length > 1) for (const nodeId of group) diagnostics.push({ code: 'duplicate-title', severity: 'warning', nodeId, message: `중복 제목: ${group.length}개 노트. 경로로 구분합니다.` });
@@ -29,15 +47,6 @@ export function buildGraph(notes: ParsedNote[], vaultRoot = ''): GraphData {
     obsidianUri: vaultRoot ? `obsidian://open?path=${encodeURIComponent(absoluteNotePath(vaultRoot, note.relativePath))}` : '',
   }));
   const byId = new Map(nodes.map(n => [n.id, n])), edges: GraphEdge[] = [], seenEdges = new Set<string>();
-  const resolve = (target: string, from: string) => {
-    const name = normalizePath(target).replace(/\.md$/i, '');
-    const candidates = [joinPath(dirname(from), name), name];
-    for (const candidate of candidates) {
-      const found = canonical.get(key(candidate)); if (found) return found;
-    }
-    if (name.includes('/')) return [];
-    return [...names.get(key(name)) ?? []];
-  };
   for (const note of unique) for (const link of note.links) {
     const candidates = resolve(link.target, note.id);
     if (candidates.length !== 1) {

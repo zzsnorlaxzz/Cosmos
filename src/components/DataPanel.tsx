@@ -15,7 +15,7 @@ export default function DataPanel({ source, loading, error, onClose, onFiles, on
         if (await onOpenFolder()) onClose();
       }}><FolderOpen size={19}/><span>작업 폴더 열기<small>별도 작업 폴더를 선택해 Markdown을 만들고 편집합니다.</small></span></button> : <p className="data-footnote">작업 폴더 편집은 데스크톱 Chrome 또는 Edge를 사용하세요.</p>}
       <button className="data-action" disabled={loading} onClick={() => files.current?.click()}><FileUp size={19}/><span>파일 선택<small>Markdown 여러 개 또는 Cosmos JSON 하나</small></span></button>
-      <button className="data-action" disabled={loading} onClick={() => folder.current?.click()}><FolderOpen size={19}/><span>노드 폴더 선택<small>읽기 전용으로 가져오기</small></span></button>
+      <button className="data-action" disabled={loading} onClick={() => folder.current?.click()}><FolderOpen size={19}/><span>노드 폴더 선택<small>파일을 가져와 수정본 내려받기</small></span></button>
       <button className="data-action" disabled={loading} onClick={() => void onExport()}><Download size={19}/><span>{source === 'demo' ? '예제 묶음 내려받기' : '내 노트 묶음 내려받기'}<small>PC에서 내려받은 JSON을 휴대폰으로 옮겨 열 수 있습니다.</small></span></button>
       {source !== 'demo' && <button className="text-button demo-reset" onClick={() => { onDemo(); onClose(); }}><Orbit size={13}/>가상 예제로 돌아가기</button>}
       <p className="data-footnote">저장한 Markdown은 작업 폴더에 남습니다. 새로고침 후에는 폴더나 파일을 다시 선택하세요. 최대 2,000개 · 20MB.</p>

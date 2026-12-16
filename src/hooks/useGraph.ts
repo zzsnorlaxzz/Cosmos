@@ -7,6 +7,15 @@ import { markdownFilename, pickLocalFolder, readLocalFolder, writeLocalNote } fr
 export type DataSource = 'local' | 'demo' | 'files' | 'folder';
 type FolderSession = { directory: FileSystemDirectoryHandle; notes: Awaited<ReturnType<typeof readLocalFolder>> };
 const staticSite = import.meta.env.MODE === 'pages';
+function downloadFile(name: string, file: Blob) {
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export function useGraph() {
   const [graph, setGraph] = useState<GraphData | null>(null), [error, setError] = useState(''), [loading, setLoading] = useState(true);
   const [source, setSource] = useState<DataSource>(staticSite ? 'demo' : 'local');
@@ -78,6 +87,22 @@ export function useGraph() {
     bundle.current = next; setGraph(nextGraph);
     return relativePath;
   }, []);
+  const saveNote = useCallback(async (path: string | null, filename: string, markdown: string) => {
+    if (source === 'folder') return saveFolderNote(path, filename, markdown);
+    const current = bundle.current;
+    if (!current || (source !== 'demo' && source !== 'files')) throw new Error('편집할 노트를 먼저 여세요.');
+    const relativePath = path ?? markdownFilename(filename);
+    if (path !== null && !current.notes.some(note => note.relativePath === path)) {
+      throw new Error('편집할 노트를 찾을 수 없습니다.');
+    }
+    const notes = current.notes.filter(note => note.relativePath !== path);
+    const next = { ...current, notes: [...notes, { relativePath, markdown }] };
+    const nextGraph = graphFromBundle(next);
+    downloadFile(relativePath.split('/').at(-1)!, new Blob([markdown], { type: 'text/markdown;charset=utf-8' }));
+    bundle.current = next;
+    setGraph(nextGraph);
+    return relativePath;
+  }, [source, saveFolderNote]);
   const refresh = useCallback(async () => {
     if (source === 'local') return load(true);
     if (source === 'folder') return loadFolder(false);
@@ -91,14 +116,14 @@ export function useGraph() {
         data = parseBundle(await res.text());
       }
       if (!data?.notes.length) throw new Error('내려받을 노트가 없습니다.');
-      const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
-      const a = document.createElement('a'); a.href = url; a.download = source === 'demo' ? 'cosmos-example.json' : 'cosmos-my-notes.json'; a.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000); return true;
+      downloadFile(source === 'demo' ? 'cosmos-example.json' : 'cosmos-my-notes.json',
+        new Blob([JSON.stringify(data)], { type: 'application/json' }));
+      return true;
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); return false; }
   }, [source]);
   return {
     graph, error, loading, source, refresh, importFiles, exportNotes, showDemo, staticSite,
-    folderName, openFolder: () => loadFolder(true), saveFolderNote,
-    folderNote: (path: string) => folder.current?.notes.find(note => note.relativePath === path)?.markdown,
+    folderName, openFolder: () => loadFolder(true), saveNote,
+    noteMarkdown: (path: string) => bundle.current?.notes.find(note => note.relativePath === path)?.markdown,
   };
 }

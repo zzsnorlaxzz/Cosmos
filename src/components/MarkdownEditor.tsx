@@ -1,5 +1,5 @@
-import { useDeferredValue, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { FilePenLine, Save, Sigma, X } from 'lucide-react';
+import { lazy, Suspense, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { Download, FilePenLine, Maximize2, Minimize2, Save, Sigma, X } from 'lucide-react';
 import type { Ref } from 'react';
 import type { EdgeType, GraphNode } from '../types';
 
@@ -10,7 +10,9 @@ import mapping from '../../config/fields.json';
 import { readConceptRelations, splitWikiLink, wikiLink, writeConceptRelations } from '../data/conceptRelations';
 import ConceptConnections, { type VisibleRelation } from './ConceptConnections';
 import FormulaInput from './FormulaInput';
-import { MarkdownContent } from './NotePreview';
+import type { DescriptionEditorHandle, FormulaSelection } from './DescriptionEditor';
+
+const DescriptionEditor = lazy(() => import('./DescriptionEditor'));
 
 export interface ConceptEditorHandle { selectGraphNode: (node: GraphNode) => void; }
 
@@ -18,6 +20,7 @@ interface Props {
   ref?: Ref<ConceptEditorHandle>;
   graphPicking: boolean;
   onGraphPicking: (picking: boolean) => void;
+  saveToFolder: boolean;
   initialPath: string | null;
   initialMarkdown?: string;
   nodes: GraphNode[];
@@ -25,7 +28,7 @@ interface Props {
   onClose: () => void;
 }
 
-export default function MarkdownEditor({ ref, graphPicking, onGraphPicking, initialPath, initialMarkdown, nodes, onSave, onClose }: Props) {
+export default function MarkdownEditor({ ref, graphPicking, onGraphPicking, saveToFolder, initialPath, initialMarkdown, nodes, onSave, onClose }: Props) {
   const [path, setPath] = useState(initialPath);
   const [markdown, setMarkdown] = useState(() => (initialMarkdown ?? '').replace(/\r\n?/g, '\n'));
   const [lastSaved, setLastSaved] = useState(markdown);
@@ -34,14 +37,14 @@ export default function MarkdownEditor({ ref, graphPicking, onGraphPicking, init
   const [saving, setSaving] = useState(false);
   const [cursor, setCursor] = useState<number | null>(null);
   const [raw, setRaw] = useState(false);
-  const [formula, setFormula] = useState<{ start: number; end: number; initialValue: string } | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [formula, setFormula] = useState<FormulaSelection | null>(null);
   const concept = useMemo(() => readConceptMarkdown(markdown, path), [markdown, path]);
   const showRaw = raw || !concept;
   const body = concept?.body ?? '';
   const { description, relations } = useMemo(() => readConceptRelations(body), [body]);
   const [kind, setKind] = useState<EdgeType>('hard');
   const content = showRaw ? markdown : description;
-  const preview = useDeferredValue(description);
   const from = path ?? '새 개념.md';
   const candidates = useMemo(() => nodes.filter(node => node.id !== path), [nodes, path]);
   const resolve = useMemo(() => createNoteLinkResolver(nodes), [nodes]);
@@ -68,6 +71,7 @@ export default function MarkdownEditor({ ref, graphPicking, onGraphPicking, init
     return visible;
   }, [concept, description, from, nodes, relations, resolve]);
   const field = useRef<HTMLTextAreaElement>(null);
+  const descriptionEditor = useRef<DescriptionEditorHandle>(null);
   const inFlight = useRef(false);
   const dirty = markdown !== lastSaved;
   const link = cursor === null ? null : content.slice(0, cursor).match(/\[\[([^\[\]|\r\n]*)$/);
@@ -109,7 +113,7 @@ export default function MarkdownEditor({ ref, graphPicking, onGraphPicking, init
       const savedPath = await onSave(path, filename, originalUsesCRLF ? markdown.replace(/\n/g, '\r\n') : markdown);
       setPath(savedPath);
       setLastSaved(markdown);
-      setMessage('폴더에 저장됨');
+      setMessage(saveToFolder ? '폴더에 저장됨' : 'Markdown 다운로드를 시작했습니다.');
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : '파일을 저장할 수 없습니다.');
     } finally {
@@ -120,8 +124,12 @@ export default function MarkdownEditor({ ref, graphPicking, onGraphPicking, init
 
   function focusContent(start: number, end = start) {
     requestAnimationFrame(() => {
-      field.current?.focus();
-      field.current?.setSelectionRange(start, end);
+      if (field.current) {
+        field.current.focus();
+        field.current.setSelectionRange(start, end);
+      } else {
+        descriptionEditor.current?.focusRange(start, end);
+      }
     });
   }
 
@@ -172,14 +180,22 @@ export default function MarkdownEditor({ ref, graphPicking, onGraphPicking, init
 
   useImperativeHandle(ref, () => ({ selectGraphNode: addRelation }));
 
-  function openFormula() {
-    if (saving || formula || !field.current) return;
+  function editFormula(selection: FormulaSelection) {
+    if (saving || formula) return;
     onGraphPicking(false);
-    const minimum = showRaw ? concept?.prefix.length ?? 0 : 0;
-    const start = Math.max(field.current.selectionStart, minimum);
-    const end = Math.max(field.current.selectionEnd, start);
     setCursor(null);
-    setFormula({ start, end, initialValue: content.slice(start, end) });
+    setFormula(selection);
+  }
+
+  function openFormula() {
+    const selection = field.current
+      ? { start: field.current.selectionStart, end: field.current.selectionEnd }
+      : descriptionEditor.current?.selection();
+    if (!selection) return;
+    const minimum = showRaw ? concept?.prefix.length ?? 0 : 0;
+    const start = Math.max(selection.start, minimum);
+    const end = Math.max(selection.end, start);
+    editFormula({ start, end, initialValue: content.slice(start, end) });
   }
 
   function insertFormula(latex: string, display: boolean) {
@@ -194,7 +210,7 @@ export default function MarkdownEditor({ ref, graphPicking, onGraphPicking, init
     focusContent(before.length + replacement.length);
   }
 
-  return <form className="markdown-editor" onSubmit={event => { event.preventDefault(); if (!formula) void save(); }} onKeyDown={event => {
+  return <form className={'markdown-editor' + (expanded ? ' expanded-editor' : '')} onSubmit={event => { event.preventDefault(); if (!formula) void save(); }} onKeyDown={event => {
     if (event.nativeEvent.isComposing) return;
     const key = event.key.toLowerCase();
     if ((event.ctrlKey || event.metaKey) && key === 's') {
@@ -208,10 +224,15 @@ export default function MarkdownEditor({ ref, graphPicking, onGraphPicking, init
     if (event.key === 'Escape') { setCursor(null); if (graphPicking) onGraphPicking(false); }
   }}>
     <div className="panel-title">
-      <span><FilePenLine size={15}/>{path ? '개념 살펴보기' : '새 개념'}</span>
-      <button type="button" className="icon-button small" aria-label="편집 닫기" disabled={saving} onClick={() => {
-        if (!dirty || window.confirm('저장하지 않은 변경을 버릴까요?')) onClose();
-      }}><X size={16}/></button>
+      <span><FilePenLine size={15}/>{path ? '개념 편집' : '새 개념'}</span>
+      <div className="note-header-actions">
+        <button type="button" className="icon-button small expand-editor-button" aria-label={expanded ? '기본 크기로 돌아가기' : '편집창 넓히기'} onClick={() => setExpanded(!expanded)}>
+          {expanded ? <Minimize2 size={16}/> : <Maximize2 size={16}/>}
+        </button>
+        <button type="button" className="icon-button small" aria-label="편집 닫기" disabled={saving} onClick={() => {
+          if (!dirty || window.confirm('저장하지 않은 변경을 버릴까요?')) onClose();
+        }}><X size={16}/></button>
+      </div>
     </div>
     <div className="editor-content">
       <fieldset disabled={saving || !!formula} className="editor-fields">
@@ -230,12 +251,6 @@ export default function MarkdownEditor({ ref, graphPicking, onGraphPicking, init
           </div>
         </div>}
         {path && <p className="note-path">{path}</p>}
-        {!showRaw && <ConceptConnections nodes={candidates} relations={visibleRelations} kind={kind} onKind={setKind}
-          picking={graphPicking} onPick={onGraphPicking} onAdd={addRelation} onRemove={index => {
-            setMarkdown(concept.prefix + writeConceptRelations(description, relations.filter((_, current) => current !== index)));
-            setError('');
-            setMessage('');
-          }}/>}
         <div className="section-caption editor-tools">
           <button type="button" className="text-button" disabled={!concept} onClick={() => { setRaw(!raw); setCursor(null); onGraphPicking(false); }}>
             {showRaw ? '양식 보기' : '원문 보기'}
@@ -243,29 +258,35 @@ export default function MarkdownEditor({ ref, graphPicking, onGraphPicking, init
           <button type="button" className="text-button" aria-keyshortcuts="Control+Shift+E Meta+Shift+E" title="Ctrl/Cmd+Shift+E" onClick={openFormula}><Sigma size={14}/>수식</button>
         </div>
         {!concept && <p className="editor-error">원문의 YAML 형식을 고치면 양식으로 전환할 수 있습니다.</p>}
-        <label className="field-label editor-markdown">{showRaw ? 'Markdown 원문' : '개념 설명'}
-          <textarea ref={field} value={content} spellCheck={false} placeholder={showRaw ? undefined : '개념을 설명하고 예시를 적어 보세요.'}
+        {showRaw ? <label className="field-label editor-markdown">Markdown 원문
+          <textarea ref={field} value={content} spellCheck={false}
             onSelect={event => setCursor(event.currentTarget.selectionStart === event.currentTarget.selectionEnd ? event.currentTarget.selectionStart : null)}
             onChange={event => { updateContent(event.target.value); setCursor(event.target.selectionStart); }}/>
-        </label>
+        </label> : <Suspense fallback={<p className="muted">설명 편집기를 준비하고 있습니다…</p>}>
+          <DescriptionEditor ref={descriptionEditor} value={content} disabled={saving || !!formula}
+            onChange={updateContent} onCursor={setCursor} onEditFormula={editFormula}/>
+        </Suspense>}
+        {suggestions.length > 0 && <div className="editor-links" aria-label="링크 자동완성">
+          {suggestions.map(node => <button key={node.id} type="button" onClick={() => insertLink(node)}>
+            {node.title}<small>{node.relativePath}</small>
+          </button>)}
+        </div>}
+        {!showRaw && <ConceptConnections nodes={candidates} relations={visibleRelations} kind={kind} onKind={setKind}
+          picking={graphPicking} onPick={onGraphPicking} onAdd={addRelation} onRemove={index => {
+            setMarkdown(concept.prefix + writeConceptRelations(description, relations.filter((_, current) => current !== index)));
+            setError('');
+            setMessage('');
+          }}/>}
       </fieldset>
-      {formula && <FormulaInput initialValue={formula.initialValue} onInsert={insertFormula} onCancel={() => {
-        setFormula(null);
-        focusContent(formula.start, formula.end);
-      }}/>}
-
-      {suggestions.length > 0 && <div className="editor-links" aria-label="링크 자동완성">
-        {suggestions.map(node => <button key={node.id} type="button" onClick={() => insertLink(node)}>
-          {node.title}<small>{node.relativePath}</small>
-        </button>)}
-      </div>}
-      {!showRaw && preview.trim() && <section className="explanation-preview" aria-label="개념 설명 미리보기">
-        <h3>설명 미리보기</h3>
-        <MarkdownContent markdown={preview}/>
-      </section>}
+      {formula && <FormulaInput initialValue={formula.initialValue} initialDisplay={formula.display} editing={formula.display !== undefined}
+        onInsert={insertFormula} onCancel={() => {
+          setFormula(null);
+          focusContent(formula.start, formula.end);
+        }}/>}
     </div>
     <div className="editor-actions">
-      <button className="primary-button" disabled={saving || !!formula || (!!path && !dirty)} type="submit"><Save size={15}/>{saving ? '저장 중' : '폴더에 저장'}</button>
+      <button className="primary-button" disabled={saving || !!formula || (!!path && !dirty)} type="submit">{saveToFolder ? <Save size={15}/> : <Download size={15}/>}
+        {saving ? '저장 중' : saveToFolder ? '폴더에 저장' : 'Markdown 내려받기'}</button>
       {error ? <p role="alert">{error}</p> : <p role="status">{dirty && !saving ? '저장하지 않은 변경' : message}</p>}
     </div>
   </form>;

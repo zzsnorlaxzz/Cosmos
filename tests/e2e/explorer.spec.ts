@@ -15,6 +15,8 @@ test('실제 Vault: 3D/2D, 검색, 선택 보존, 필터, 진단, 설정, 새로
   await page.goto('/');
   const canvas = page.getByTestId('graph-canvas');
   await expect(canvas).toHaveAttribute('data-node-count', String(graph.nodes.length));
+  await expect(canvas).toHaveAttribute('data-mode', '2d');
+  await page.getByRole('button', { name: '3D', exact: true }).click();
   await expect(canvas).toHaveAttribute('data-mode', '3d'); await expect(canvas.locator('canvas')).toBeVisible();
   const canvasReadyMs = Date.now() - started;
   await page.waitForTimeout(1800);
@@ -91,7 +93,9 @@ test('WebGL 불가 환경에서도 2D로 복구', async ({ page }) => {
       return original.call(this, contextId as '2d', options as CanvasRenderingContext2DSettings);
     } as typeof original;
   });
-  await page.goto('/'); await page.getByRole('button', { name: '2D로 보기' }).click();
+  await page.goto('/');
+  await page.getByRole('button', { name: '3D', exact: true }).click();
+  await page.getByRole('button', { name: '2D로 보기' }).click();
   await expect(page.getByTestId('graph-canvas')).toHaveAttribute('data-mode', '2d');
   await expect(page.getByTestId('graph-canvas').locator('canvas')).toBeVisible();
 });

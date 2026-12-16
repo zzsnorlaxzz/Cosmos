@@ -11,13 +11,24 @@ test('published HTML boots without API, mobile uses 2D, search and filters work'
   await expect(page.getByTestId('data-source')).toContainText('가상 예제');
   await expect(page.getByTestId('graph-canvas')).toHaveAttribute('data-node-count', '7');
   await expect(page.getByTestId('graph-canvas').locator('canvas')).toBeVisible();
+  await expect(page.getByTestId('graph-canvas')).toHaveAttribute('data-mode', '2d');
+  await expect(page.getByTestId('graph-canvas')).toHaveAttribute('data-layout', 'free');
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'light');
   if (info.project.name === 'mobile') {
-    await expect(page.getByTestId('graph-canvas')).toHaveAttribute('data-mode', '2d');
     await page.getByRole('button', { name: '필터 열기' }).click(); await expect(page.getByRole('complementary', { name: '필터', exact: true })).toBeVisible();
     await page.getByRole('button', { name: '필터 닫기' }).click();
   }
   await page.getByRole('textbox', { name: '노드 검색' }).fill('가상 열매'); await page.locator('.search-results button').first().click();
   await expect(page.getByTestId('selected-title')).toHaveText('가상 열매'); await expect(page.locator('.katex').first()).toBeVisible();
+  const nearby = page.getByRole('button', { name: '주변 그래프' });
+  await nearby.click();
+  await expect(page.getByTestId('graph-canvas')).toHaveAttribute('data-node-count', '4');
+  await page.getByRole('combobox', { name: '주변 그래프 범위' }).selectOption('2');
+  await expect(page.getByTestId('graph-canvas')).toHaveAttribute('data-node-count', '6');
+  await page.getByRole('combobox', { name: '그래프 배치' }).selectOption('layers');
+  await expect(page.getByTestId('graph-canvas')).toHaveAttribute('data-layout', 'layers');
+  await nearby.click();
+  await expect(page.getByTestId('graph-canvas')).toHaveAttribute('data-node-count', '7');
   await page.getByRole('button', { name: '선택 해제' }).click(); await page.waitForTimeout(1500);
   await page.screenshot({ path: `local/pages-${info.project.name}.png`, fullPage: true });
   expect(errors).toEqual([]); expect(bad).toEqual([]); expect(api).toEqual([]);
@@ -93,21 +104,33 @@ test('folder workspace creates and edits Markdown, keeping an outside change int
   await description.fill('가상 내용 ');
   await description.press('End');
   await description.press('Control+Shift+E');
-  const formula = page.getByRole('group', { name: '수식 입력' });
+  const formula = page.getByRole('dialog', { name: /^수식 (입력|수정)$/ });
   await formula.getByRole('textbox', { name: 'LaTeX 수식' }).fill('\\frac{1}{2}');
   await expect(formula.locator('.katex')).toBeVisible();
   await formula.getByRole('button', { name: '수식 삽입' }).click();
-  await expect(description).toHaveValue('가상 내용 $\\frac{1}{2}$');
+  const inline = description.getByRole('button', { name: '수식 수정: \\frac{1}{2}', exact: true });
+  await expect(inline.locator('.katex')).toBeVisible();
   await page.getByRole('button', { name: '수식', exact: true }).click();
   await formula.getByRole('textbox', { name: 'LaTeX 수식' }).fill('x^2');
   await formula.getByRole('checkbox', { name: '별도 줄에 표시' }).check();
   await formula.getByRole('button', { name: '수식 삽입' }).click();
-  await expect(description).toHaveValue('가상 내용 $\\frac{1}{2}$\n\n$$\nx^2\n$$');
-  await expect(page.getByRole('region', { name: '개념 설명 미리보기' }).locator('.katex')).toHaveCount(2);
+  const display = description.getByRole('button', { name: '수식 수정: x^2', exact: true });
+  await expect(display.locator('.katex-display')).toBeVisible();
+  await display.click();
+  await expect(formula.getByRole('textbox', { name: 'LaTeX 수식' })).toHaveValue('x^2');
+  await expect(formula.getByRole('checkbox', { name: '별도 줄에 표시' })).toBeChecked();
+  await formula.getByRole('textbox', { name: 'LaTeX 수식' }).fill('x^3');
+  await formula.getByRole('button', { name: '수식 적용' }).click();
+  const updated = description.getByRole('button', { name: '수식 수정: x^3', exact: true });
+  await expect(updated).toBeVisible();
+  await description.press('Control+z');
+  await expect(display).toBeVisible();
+  await description.press('Control+y');
+  await expect(updated).toBeVisible();
   await page.getByRole('button', { name: '폴더에 저장' }).click();
   await expect(page.getByRole('status')).toHaveText('폴더에 저장됨');
   await expect(page.getByTestId('graph-canvas')).toHaveAttribute('data-node-count', '1');
-  expect(await readNote()).toBe('---\n제목: 첫 개념\n---\n가상 내용 $\\frac{1}{2}$\n\n$$\nx^2\n$$');
+  expect(await readNote()).toBe('---\n제목: 첫 개념\n---\n가상 내용 $\\frac{1}{2}$\n\n$$\nx^3\n$$');
   await page.getByRole('button', { name: '편집 닫기' }).click();
 
   await page.reload();
@@ -116,7 +139,13 @@ test('folder workspace creates and edits Markdown, keeping an outside change int
   await page.locator('.search-results button').first().click();
   await expect(page.locator('.details-panel .katex')).toHaveCount(2);
   await page.getByRole('button', { name: '개념 편집', exact: true }).click();
-  await expect(description).toHaveValue('가상 내용 $\\frac{1}{2}$\n\n$$\nx^2\n$$');
+  await expect(description.getByRole('button', { name: '수식 수정: x^3', exact: true })).toBeVisible({ timeout: 15000 });
+  await expect(inline.locator('.katex')).toBeVisible();
+  const panel = page.getByRole('complementary', { name: '개념 편집' });
+  const originalWidth = (await panel.boundingBox())!.width;
+  await page.getByRole('button', { name: '편집창 넓히기' }).click();
+  expect((await panel.boundingBox())!.width).toBeGreaterThan(originalWidth);
+  await page.getByRole('button', { name: '기본 크기로 돌아가기' }).click();
   await page.getByRole('button', { name: '원문 보기' }).click();
   const markdown = page.getByRole('textbox', { name: 'Markdown 원문' });
   await markdown.fill('# 바뀐 제목');
@@ -200,4 +229,33 @@ test('links a new concept through search and the graph, then reloads saved relat
   expect(saved).toContain('## 선수');
   expect(saved).toContain('(필수)');
   expect(saved).not.toContain('## 참조');
+});
+
+test('edits an imported note without folder permission and downloads the updated Markdown', async ({ page }, info) => {
+  await page.goto('./');
+  await page.getByRole('button', { name: '2D', exact: true }).click();
+  await page.getByRole('button', { name: '내 노트', exact: true }).click();
+  await page.getByTestId('notes-input').setInputFiles({
+    name: '가상노트.md', mimeType: 'text/markdown', buffer: Buffer.from('# 기존 개념\n\n기존 내용 $x^2$.'),
+  });
+  await page.getByRole('textbox', { name: '노드 검색' }).fill('기존 개념');
+  await page.locator('.search-results button').first().click();
+  await page.getByRole('button', { name: '개념 편집', exact: true }).click();
+  const description = page.getByRole('textbox', { name: '개념 설명' });
+  await description.getByRole('button', { name: '수식 수정: x^2', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '수식 수정' });
+  const field = dialog.getByRole('textbox', { name: 'LaTeX 수식' });
+  await expect(field).toHaveValue('x^2');
+  expect((await dialog.boundingBox())!.width).toBeGreaterThan(info.project.name === 'mobile' ? 300 : 600);
+  expect((await dialog.boundingBox())!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await field.fill('x^4');
+  if (info.project.name === 'mobile') await dialog.getByRole('button', { name: '수식 적용' }).click();
+  else await field.press('Control+Enter');
+  await expect(dialog).not.toBeVisible();
+  await expect(description.getByRole('button', { name: '수식 수정: x^4', exact: true })).toBeVisible();
+  const downloaded = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Markdown 내려받기', exact: true }).click();
+  const download = await downloaded;
+  expect(download.suggestedFilename()).toBe('가상노트.md');
+  expect(await readFile((await download.path())!, 'utf8')).toBe('# 기존 개념\n\n기존 내용 $x^4$.');
 });

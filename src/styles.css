@@ -192,3 +192,25 @@
     border-top: 1px solid var(--line); box-shadow: 0 -6px 20px #27324b1c;
   }
 }
+
+/* The note views stay scrollable inside the graph workspace. */
+.note-index { position: absolute; inset: 132px 24px 16px; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
+.note-index table { width: 100%; border-collapse: separate; border-spacing: 0; }
+.note-index th, .note-index td, .note-index li, .note-index > p { padding: 12px 14px; text-align: left; }
+.note-index th, .note-index td, .note-index li { border-bottom: 1px solid var(--line); }
+.note-index td { min-width: 88px; max-width: 260px; overflow-wrap: anywhere; }
+.note-index thead th { position: sticky; top: 0; background: var(--canvas); z-index: 1; }
+.note-index button { color: var(--accent); font-weight: 600; padding: 3px 0; text-align: left; }
+.note-index button[aria-current] { box-shadow: 0 2px var(--accent); }
+.note-index small { display: block; font-weight: 400; color: var(--muted); margin-top: 4px; overflow-wrap: anywhere; }
+.note-index ul { list-style: none; margin: 0; padding: 0; }
+.details-scroll .markdown { font-size: 13px; line-height: 1.8; }
+.details-scroll .section-caption, .details-scroll .relation-list button { font-size: 12px; }
+.note-properties { display: grid; margin: 0; gap: 8px; }
+.note-properties > div { display: grid; grid-template-columns: minmax(72px, 1fr) minmax(0, 2fr); gap: 8px; }
+.note-properties dt { color: var(--muted); }
+.note-properties dd { margin: 0; overflow-wrap: anywhere; }
+.connection-list .text-button { white-space: nowrap; }
+@media (max-width: 850px) {
+  .note-index { inset: 152px 12px 12px; }
+}

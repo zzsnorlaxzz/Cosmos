@@ -18,6 +18,7 @@ export default function DataPanel({ source, loading, error, onClose, onFiles, on
       <button className="data-action" disabled={loading} onClick={() => folder.current?.click()}><FolderOpen size={19}/><span>노드 폴더 선택<small>파일을 가져와 수정본 내려받기</small></span></button>
       <button className="data-action" disabled={loading} onClick={() => void onExport()}><Download size={19}/><span>{source === 'demo' ? '예제 묶음 내려받기' : '내 노트 묶음 내려받기'}<small>PC에서 내려받은 JSON을 휴대폰으로 옮겨 열 수 있습니다.</small></span></button>
       {source !== 'demo' && <button className="text-button demo-reset" onClick={() => { onDemo(); onClose(); }}><Orbit size={13}/>가상 예제로 돌아가기</button>}
+      <a className="data-action" href="https://github.com/zzsnorlaxzz/Cosmos_Private/blob/main/graphs/README.md" target="_blank" rel="noreferrer"><Orbit size={19}/><span>GitHub에서 내 노트 보기<small>로그인 후 저장된 그래프와 Markdown을 엽니다.</small></span></a>
       <p className="data-footnote">저장한 Markdown은 작업 폴더에 남습니다. 새로고침 후에는 폴더나 파일을 다시 선택하세요. 최대 2,000개 · 20MB.</p>
       {error && <p className="data-error" role="alert">{error}</p>}
     </div>

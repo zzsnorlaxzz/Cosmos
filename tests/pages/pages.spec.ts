@@ -259,3 +259,30 @@ test('edits an imported note without folder permission and downloads the updated
   expect(download.suggestedFilename()).toBe('가상노트.md');
   expect(await readFile((await download.path())!, 'utf8')).toBe('# 기존 개념\n\n기존 내용 $x^4$.');
 });
+
+test('shows Obsidian properties and edits a legacy prerequisite without discarding its rationale', async ({ page }) => {
+  await page.goto('./');
+  await page.getByRole('button', { name: '내 노트', exact: true }).click();
+  await page.getByTestId('notes-input').setInputFiles([
+    { name: 'Foundation.md', mimeType: 'text/markdown', buffer: Buffer.from('# Foundation\n기초 설명') },
+    { name: 'Topic.md', mimeType: 'text/markdown', buffer: Buffer.from(
+      '---\n유형: 지식·이해\n학년: 중3\n성취기준: [가상-01]\n---\n본문\n\n## 선수\n- [[Foundation]] (필수) — 연결 근거\n') },
+  ]);
+  const view = page.getByRole('combobox', { name: '개념 보기' });
+  await view.selectOption('list');
+  await expect(page.getByLabel('노트 목록', { exact: true })).toContainText('계층 1');
+  await view.selectOption('table');
+  const table = page.getByRole('table');
+  await expect(table.getByRole('columnheader', { name: '성취기준' })).toBeVisible();
+  await table.getByRole('button', { name: 'Topic', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Obsidian 속성' })).toContainText('가상-01');
+  await page.getByRole('button', { name: '계층 수정' }).click();
+  const connections = page.getByRole('region', { name: '개념 연결' });
+  await expect(connections).toBeFocused();
+  await connections.getByRole('button', { name: '권장으로' }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Markdown 내려받기' }).click();
+  const saved = await (await download).path();
+  expect(await readFile(saved, 'utf8')).toContain('[[Foundation]] (권장) — 연결 근거');
+  await expect(table.getByRole('row').filter({ hasText: 'Topic' }).getByRole('cell').first()).toHaveText('0');
+});

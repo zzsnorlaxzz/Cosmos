@@ -3,6 +3,7 @@ import { Search, SlidersHorizontal, RefreshCw, Maximize2, Settings2, ChevronDown
 import { useGraph } from './hooks/useGraph';
 import { filterGraph, filterNeighborhood } from './graph/filter';
 import NotePreview from './components/NotePreview';
+import NoteIndex, { propertyText } from './components/NoteIndex';
 import GraphBoundary from './components/GraphBoundary';
 import DataPanel from './components/DataPanel';
 import MarkdownEditor, { type ConceptEditorHandle } from './components/MarkdownEditor';
@@ -20,12 +21,13 @@ export default function App() {
   const { graph, error, loading, refresh, source, importFiles, exportNotes, showDemo, folderName, openFolder, noteMarkdown, saveNote } = useGraph();
   const [mode, setMode] = useState<ViewMode>('2d'), [query, setQuery] = useState(''), [selectedId, setSelectedId] = useState<string | null>(null);
   const [layout, setLayout] = useState<GraphLayout>('free');
+  const [view, setView] = useState<'graph' | 'table' | 'list'>('graph');
   const [nearbyDepth, setNearbyDepth] = useState<number | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<string[]>([]), [schoolLevel, setSchoolLevel] = useState(''), [grade, setGrade] = useState('');
   const [maxDepth, setMaxDepth] = useState(10000), [edgeTypes, setEdgeTypes] = useState<EdgeType[]>(['hard', 'soft']), [errorsOnly, setErrorsOnly] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false), [diagnosticsOpen, setDiagnosticsOpen] = useState(false), [leftOpen, setLeftOpen] = useState(() => !window.matchMedia('(max-width: 850px)').matches);
   const [dataOpen, setDataOpen] = useState(false);
-  const [editing, setEditing] = useState<{ path: string | null; markdown?: string } | null>(null);
+  const [editing, setEditing] = useState<{ path: string | null; markdown?: string; focusHierarchy?: boolean } | null>(null);
   const [graphPicking, setGraphPicking] = useState(false);
   const editor = useRef<ConceptEditorHandle>(null);
   const [settings, setSettings] = useState(readSettings), [notice, setNotice] = useState('');
@@ -46,6 +48,11 @@ export default function App() {
   const categoryCount = useMemo(() => Object.fromEntries(categories.map(c => [c, graph?.nodes.filter(n => n.category === c).length ?? 0])), [graph, categories]);
   const foundations = useMemo(() => graph?.nodes.filter(n => n.depth === 0).sort((a,b) => b.outDegree - a.outDegree).slice(0, 5) ?? [], [graph]);
   function select(id: string) { setSelectedId(id); setPreview(false); setNotice(''); }
+  function editSelected(focusHierarchy = false) {
+    if (!selected) return;
+    const markdown = noteMarkdown(selected.relativePath);
+    if (markdown !== undefined) setEditing({ path: selected.relativePath, markdown, focusHierarchy });
+  }
   function resetFilters() { setCategoryFilter([]); setSchoolLevel(''); setGrade(''); setMaxDepth(10000); setErrorsOnly(false); setEdgeTypes(['hard', 'soft']); }
   function navigate(target: string) {
     let clean = target.split('#')[0].split('|')[0].replace(/\\/g, '/').normalize('NFC');
@@ -80,16 +87,20 @@ export default function App() {
         <div className="vault-badge"><span className="live-dot"/><span>{source === 'local' ? 'LOCAL VAULT' : source === 'files' ? 'MY NOTES' : source === 'folder' ? '작업 폴더' : 'EXAMPLE'}<small>{source === 'local' ? '읽기 전용으로 연결됨' : source === 'files' ? '수정하고 파일로 내려받기' : source === 'folder' ? '기기에서 편집할 수 있음' : '실제 노트가 아닌 가상 예제'}</small></span><Check size={14}/></div>
       </aside>
       <main className="graph-stage"><div className="stage-heading">
-          <h1>개념 그래프</h1>
+          <h1>{view === 'graph' ? '개념 그래프' : '개념 노트'}</h1>
           <div className="graph-view-tools">
-            <label>배치<select aria-label="그래프 배치" value={layout} onChange={event => setLayout(event.target.value as GraphLayout)}>
+            <label>보기<select aria-label="개념 보기" value={view} disabled={!!editing} onChange={event => {
+              setView(event.target.value as typeof view);
+              setNearbyDepth(null);
+            }}><option value="graph">그래프</option><option value="table">표</option><option value="list">목록</option></select></label>
+            {view === 'graph' && <><label>배치<select aria-label="그래프 배치" value={layout} onChange={event => setLayout(event.target.value as GraphLayout)}>
               <option value="free">자유 배치</option><option value="layers">계층 배치</option>
             </select></label>
             <button type="button" aria-pressed={showingNearby} disabled={!selectedId || graphPicking} title={selectedId ? '선택한 개념의 주변 관계 보기' : '개념을 선택하면 주변 그래프를 볼 수 있습니다.'}
               onClick={() => setNearbyDepth(showingNearby ? null : 1)}><Network size={14}/>주변 그래프</button>
             {showingNearby && <label>범위<select aria-label="주변 그래프 범위" value={nearbyDepth ?? 1} onChange={event => setNearbyDepth(Number(event.target.value))}>
               <option value={1}>1단계</option><option value={2}>2단계</option><option value={3}>3단계</option>
-            </select></label>}
+            </select></label>}</>}
           </div>
         </div>
         <div className="source-toolbar"><span data-testid="data-source">{source === 'demo' ? '가상 예제 · 실제 Vault 아님' : source === 'files' ? '내 노트 · 기기 안에서만 사용' : source === 'folder' ? '작업 폴더 · ' + folderName : '내 Vault · 로컬 연결'}</span><button disabled={!!editing} onClick={() => setDataOpen(true)}><FolderOpen size={13}/>내 노트</button>{canEdit && <button disabled={loading || !!editing} onClick={() => setEditing({ path: null })}><Plus size={14}/>개념 추가</button>}</div>
@@ -98,18 +109,19 @@ export default function App() {
           <span>그래프에서 연결할 개념을 누르세요.</span>
           <button type="button" onClick={() => setGraphPicking(false)}>취소</button>
         </div>}
-        {graph && <GraphBoundary key={mode} fallback2D={() => setMode('2d')}><Suspense fallback={<div className="loading-state">그래프 렌더러를 준비하고 있습니다…</div>}><GraphView nodes={visible.nodes} edges={visible.edges} categories={categories} selectedId={selectedId} onSelect={id => {
+        {graph && view === 'graph' && <GraphBoundary key={mode} fallback2D={() => setMode('2d')}><Suspense fallback={<div className="loading-state">그래프 렌더러를 준비하고 있습니다…</div>}><GraphView nodes={visible.nodes} edges={visible.edges} categories={categories} selectedId={selectedId} onSelect={id => {
           const node = nodeMap.get(id);
           if (graphPicking && node) editor.current?.selectGraphNode(node);
           else select(id);
         }} mode={mode} layout={layout} layerSpacing={settings.spacing} labels={settings.labels}/></Suspense></GraphBoundary>}
+        {graph && view !== 'graph' && <NoteIndex nodes={visible.nodes} view={view} selectedId={selectedId} onSelect={select}/>}
         {!graph && <div className="loading-state">{error || '로컬 Vault를 읽고 있습니다…'}{error && <button className="primary-button" onClick={() => void refresh()}>다시 시도</button>}</div>}
-        {graph && <>{layout === 'layers' && <div className="axis-hint"><ArrowUp size={14}/><span>심화</span><i/><span>기초</span></div>}<div className="canvas-bottom"><span><span className="live-dot"/> {visible.nodes.length}개 개념 표시</span><span>{mode === '3d' ? '드래그 회전 · 우클릭 이동 · 스크롤 확대' : '드래그 이동 · 스크롤 확대 · 클릭 선택'}</span></div></>}
+        {graph && view === 'graph' && <>{layout === 'layers' && <div className="axis-hint"><ArrowUp size={14}/><span>심화</span><i/><span>기초</span></div>}<div className="canvas-bottom"><span><span className="live-dot"/> {visible.nodes.length}개 개념 표시</span><span>{mode === '3d' ? '드래그 회전 · 우클릭 이동 · 스크롤 확대' : '드래그 이동 · 스크롤 확대 · 클릭 선택'}</span></div></>}
         {selectedId && !filtered.nodes.some(n => n.id === selectedId) && <div className="graph-notice">선택한 개념이 현재 필터에서 숨겨져 있습니다. <button onClick={resetFilters}>필터 초기화</button></div>}
         {(notice || (error && graph)) && <div className="toast" role="status">{notice || error}<button aria-label="알림 닫기" onClick={() => setNotice('')}><X size={14}/></button></div>}
       </main>
       <aside className={editing ? 'details-panel editing-panel' : 'details-panel'} aria-label={editing ? '개념 편집' : '노드 정보'}>
-        {editing ? <MarkdownEditor ref={editor} graphPicking={graphPicking} onGraphPicking={setGraphPicking}
+        {editing ? <MarkdownEditor ref={editor} graphPicking={graphPicking} onGraphPicking={picking => { if (picking) setView('graph'); setGraphPicking(picking); }} focusHierarchy={editing.focusHierarchy}
           saveToFolder={source === 'folder'} initialPath={editing.path} initialMarkdown={editing.markdown} nodes={graph?.nodes ?? []} onClose={() => { setGraphPicking(false); setEditing(null); }}
           onSave={async (path, filename, markdown) => {
             const savedPath = await saveNote(path, filename, markdown);
@@ -117,17 +129,19 @@ export default function App() {
             return savedPath;
           }}/> : <>
         <div className="panel-title"><span><Network size={15}/>{selected ? '개념 살펴보기' : '탐색 가이드'}</span>{selected && <div className="note-header-actions">
-          {canEdit && <button className="note-edit-button" disabled={loading} onClick={() => {
-            const markdown = noteMarkdown(selected.relativePath);
-            if (markdown !== undefined) setEditing({ path: selected.relativePath, markdown });
-          }}><Pencil size={14}/>개념 편집</button>}
+          {canEdit && <button className="note-edit-button" disabled={loading} onClick={() => editSelected()}><Pencil size={14}/>개념 편집</button>}
           <button className="icon-button small" aria-label="선택 해제" onClick={() => { setSelectedId(null); setNearbyDepth(null); }}><X size={15}/></button>
         </div>}</div>
         <div className="details-scroll">{selected ? <>
           <div className="node-hero"><div className="eyebrow" style={{ color: colors[categories.indexOf(selected.category) % colors.length] }}>{selected.category.replace(/^\d+\s*/, '')}</div><h2 data-testid="selected-title">{selected.title}</h2><div className="chips"><span>{selected.schoolLevel ?? '학교급 미상'}</span><span>{selected.grade ?? '학년 미상'}</span>{selected.depthStatus !== 'confirmed' && <span className="warning-chip">{depthLabels[selected.depthStatus]}</span>}</div><p className="note-path">{selected.relativePath}</p></div>
           <div className="node-metrics"><div><span>계층 높이</span><strong>{selected.depth ?? '—'}<small> LEVEL</small></strong></div><div><span>직접 후속</span><strong>{selected.outDegree}<small> 개념</small></strong></div></div>
+          {selected.metadata && Object.keys(selected.metadata).length > 0 && <section className="detail-section" aria-labelledby="obsidian-properties">
+            <h3 id="obsidian-properties" className="section-caption">Obsidian 속성</h3>
+            <dl className="note-properties">{Object.entries(selected.metadata).map(([key, value]) =>
+              <div key={key}><dt>{key}</dt><dd>{propertyText(value)}</dd></div>)}</dl>
+          </section>}
           <div className="detail-section"><div className="section-caption">개념 미리보기<button className="text-button" onClick={() => setPreview(!preview)}>{preview ? '요약 보기' : '원문 보기'}</button></div>{preview ? <NotePreview node={selected} onLink={navigate}/> : <NotePreview node={{ ...selected, body: selected.description || '본문 요약이 없습니다.' }} onLink={navigate}/>}</div>
-          <div className="detail-section"><div className="section-caption"><span><ArrowDown size={12}/>직접 선수 개념</span><span>{selected.hardPrerequisites.length}</span></div>{linksList(selected.hardPrerequisites, '직접 선수 개념이 없는 기초 개념입니다.')}</div>
+          <div className="detail-section"><div className="section-caption"><span><ArrowDown size={12}/>직접 선수 개념</span><span>{selected.hardPrerequisites.length}{canEdit && <button className="text-button" disabled={loading} onClick={() => editSelected(true)}>계층 수정</button>}</span></div>{linksList(selected.hardPrerequisites, '직접 선수 개념이 없는 기초 개념입니다.')}</div>
           <div className="detail-section"><div className="section-caption">권장 선수 개념 <span>{selected.softPrerequisites.length}</span></div>{linksList(selected.softPrerequisites, '지정된 권장 선수가 없습니다.')}</div>
           <div className="detail-section"><div className="section-caption"><span><ArrowUp size={12}/>직접 후속 개념</span><span>{selected.outDegree}</span></div>{linksList(graph?.edges.filter(e => e.type === 'hard' && e.source === selected.id).map(e => e.target) ?? [], '지정된 직접 후속 개념이 없습니다.')}</div>
           <div className="detail-section"><div className="section-caption">중요도</div><p className="muted small-copy">구조적 중요도: 미산출{selected.manualImportance !== null ? ` · 직접 지정: ${selected.manualImportance}` : ''}<br/>현재 MVP는 연결 수를 중요도로 대체하지 않습니다.</p></div>

@@ -39,7 +39,7 @@ export function buildGraph(notes: ParsedNote[], vaultRoot = ''): GraphData {
   const nodes: GraphNode[] = unique.map(note => ({
     id: note.id, title: note.title, relativePath: note.relativePath, aliases: note.aliases,
     category: note.category, schoolLevel: note.schoolLevel, grade: note.grade, tags: note.tags,
-    body: note.body, description: note.description, manualImportance: note.manualImportance,
+    body: note.body, description: note.description, metadata: note.metadata, manualImportance: note.manualImportance,
     hardPrerequisites: [], softPrerequisites: [], references: [], depth: null,
     depthStatus: note.valid ? 'confirmed' : 'invalid', inDegree: 0, outDegree: 0,
     // Structural importance is intentionally unknown until Phase 3's full metric system.

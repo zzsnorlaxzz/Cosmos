@@ -8,7 +8,7 @@ export interface ParsedNote {
   body: string; description: string; metadata: Record<string, unknown>;
   manualImportance: number | null; links: RawLink[]; diagnostics: Diagnostic[]; valid: boolean;
 }
-export interface GraphNode extends Omit<ParsedNote, 'links' | 'diagnostics' | 'valid' | 'metadata'> {
+export interface GraphNode extends Omit<ParsedNote, 'links' | 'diagnostics' | 'valid'> {
   hardPrerequisites: string[]; softPrerequisites: string[]; references: string[];
   depth: number | null; depthStatus: DepthStatus; inDegree: number; outDegree: number;
   importance: number | null; obsidianUri: string; longestPrerequisitePath: string[];

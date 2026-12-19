@@ -21,6 +21,7 @@ interface Props {
   graphPicking: boolean;
   onGraphPicking: (picking: boolean) => void;
   saveToFolder: boolean;
+  focusHierarchy?: boolean;
   initialPath: string | null;
   initialMarkdown?: string;
   nodes: GraphNode[];
@@ -28,7 +29,7 @@ interface Props {
   onClose: () => void;
 }
 
-export default function MarkdownEditor({ ref, graphPicking, onGraphPicking, saveToFolder, initialPath, initialMarkdown, nodes, onSave, onClose }: Props) {
+export default function MarkdownEditor({ ref, graphPicking, onGraphPicking, saveToFolder, focusHierarchy, initialPath, initialMarkdown, nodes, onSave, onClose }: Props) {
   const [path, setPath] = useState(initialPath);
   const [markdown, setMarkdown] = useState(() => (initialMarkdown ?? '').replace(/\r\n?/g, '\n'));
   const [lastSaved, setLastSaved] = useState(markdown);
@@ -54,19 +55,25 @@ export default function MarkdownEditor({ ref, graphPicking, onGraphPicking, save
     const relationKey = (type: EdgeType, path: string) => type + ':' + path;
     const seen = new Set<string>();
     const byId = new Map(nodes.map(node => [node.id, node]));
-    function add(type: EdgeType, name: string, label?: string, managedIndex?: number) {
+    function add(type: EdgeType, name: string, label?: string, edit?: VisibleRelation['edit']) {
       const ids = resolve(name, from);
       const node = ids.length === 1 ? byId.get(ids[0]) : undefined;
       const path = node?.relativePath ?? name;
       const key = relationKey(type, path);
       if (seen.has(key)) return;
       seen.add(key);
-      visible.push({ type, label: node?.title ?? label ?? name, path, managedIndex });
+      visible.push({ type, label: node?.title ?? label ?? name, path, edit });
     }
-    for (const link of parseNote(from, concept.prefix + description, mapping).links) add(link.type, link.target);
+    const lines = description.split('\n');
+    for (const link of parseNote(from, concept.prefix + description, mapping).links) {
+      const line = lines.findIndex(value => value.trim() === link.evidence);
+      const standalone = line >= 0 && lines[line].match(/^[-*+] \[\[[^\]]+\]\] \((필수|권장)\)(?!.*\[\[)/)
+        && !lines.slice(line + 1).some(value => value.trim() === link.evidence);
+      add(link.type, link.target, undefined, standalone && link.type !== 'reference' ? { line } : undefined);
+    }
     relations.forEach(({ type, link }, index) => {
       const { target, label } = splitWikiLink(link);
-      add(type, target, label, index);
+      add(type, target, label, { index });
     });
     return visible;
   }, [concept, description, from, nodes, relations, resolve]);
@@ -178,6 +185,27 @@ export default function MarkdownEditor({ ref, graphPicking, onGraphPicking, save
     setCursor(null);
   }
 
+  function editRelation(edit: NonNullable<VisibleRelation['edit']>, next?: 'hard' | 'soft') {
+    if (!concept) return;
+    if ('index' in edit) {
+      const updated = relations.flatMap((relation, index) =>
+        index === edit.index ? next ? [{ ...relation, type: next }] : [] : [relation]);
+      setMarkdown(concept.prefix + writeConceptRelations(description, updated));
+    } else {
+      const lines = description.split('\n');
+      if (next) {
+        const marker = next === 'hard' ? '필수' : '권장';
+        lines[edit.line] = lines[edit.line].replace(/^([-*+] \[\[[^\]]+\]\] )\((필수|권장)\)/, '$1(' + marker + ')');
+      } else {
+        lines.splice(edit.line, 1);
+      }
+      setMarkdown(concept.prefix + writeConceptRelations(lines.join('\n'), relations));
+    }
+    if (next) setKind(next);
+    setError('');
+    setMessage('');
+  }
+
   useImperativeHandle(ref, () => ({ selectGraphNode: addRelation }));
 
   function editFormula(selection: FormulaSelection) {
@@ -238,7 +266,7 @@ export default function MarkdownEditor({ ref, graphPicking, onGraphPicking, save
       <fieldset disabled={saving || !!formula} className="editor-fields">
         {!showRaw && <div className="node-hero editor-hero">
           <label className="field-label">제목
-            <input autoFocus required={!path} className="concept-title" value={concept.title} placeholder="예: 분수의 덧셈"
+            <input autoFocus={!focusHierarchy} required={!path} className="concept-title" value={concept.title} placeholder="예: 분수의 덧셈"
               onChange={event => changeField(concept.titleKey, event.target.value)}/>
           </label>
           <div className="concept-fields">
@@ -272,11 +300,7 @@ export default function MarkdownEditor({ ref, graphPicking, onGraphPicking, save
           </button>)}
         </div>}
         {!showRaw && <ConceptConnections nodes={candidates} relations={visibleRelations} kind={kind} onKind={setKind}
-          picking={graphPicking} onPick={onGraphPicking} onAdd={addRelation} onRemove={index => {
-            setMarkdown(concept.prefix + writeConceptRelations(description, relations.filter((_, current) => current !== index)));
-            setError('');
-            setMessage('');
-          }}/>}
+          picking={graphPicking} onPick={onGraphPicking} onAdd={addRelation} onEdit={editRelation} focusOnMount={focusHierarchy}/>}
       </fieldset>
       {formula && <FormulaInput initialValue={formula.initialValue} initialDisplay={formula.display} editing={formula.display !== undefined}
         onInsert={insertFormula} onCancel={() => {

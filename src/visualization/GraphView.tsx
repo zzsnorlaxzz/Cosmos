@@ -20,6 +20,7 @@ export default function GraphView({ nodes, edges, categories, selectedId, onSele
   const container = useRef<HTMLDivElement>(null), ref2 = useRef<Methods2D<GraphNode, EdgeAttrs> | undefined>(undefined), ref3 = useRef<Methods3D<GraphNode, EdgeAttrs> | undefined>(undefined);
   const [size, setSize] = useState({ width: 800, height: 600 }), [paused, setPaused] = useState(false);
   const [zoom, setZoom] = useState(1);
+  const spacing = layout === 'grades' ? layerSpacing * 0.78 : layerSpacing;
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => setSize({ width: entry.contentRect.width, height: entry.contentRect.height }));
     observer.observe(container.current!); return () => observer.disconnect();
@@ -40,12 +41,12 @@ export default function GraphView({ nodes, edges, categories, selectedId, onSele
         return { ...n, x: Math.cos(angle) * radius, y: Math.sin(angle) * radius, z: mode === '3d' ? index % 7 * 14 : 0 };
       }
       const level = row(n), group = layers.get(level)!, idx = group.findIndex(a => a.id === n.id);
-      const cat = categories.indexOf(n.category), y = level === null ? -layerSpacing * 1.8 : level * layerSpacing;
+      const cat = categories.indexOf(n.category), y = level === null ? -spacing * 1.8 : level * spacing;
       return { ...n, x: mode === '2d' ? (idx - (group.length - 1) / 2) * 48 : (cat % 5 - 2) * 110 + (idx % 4) * 19,
         y: mode === '2d' ? -y : y, fy: mode === '2d' ? -y : y, fixedLayerY: mode === '2d' ? -y : y, z: (Math.floor(cat / 5) - 1.5) * 95 + (idx % 5) * 17 };
     });
     return { nodes: placed, links: edges.map(({ source, target, ...e }) => ({ ...e, source, target })) };
-  }, [nodes, edges, mode, layout, gradeLayers, layerSpacing, categories]);
+  }, [nodes, edges, mode, layout, gradeLayers, spacing, categories]);
   const gradeGuides = useMemo(() => {
     const labels = new Map<number, string>();
     if (layout === 'grades') for (const node of nodes) {
@@ -58,7 +59,7 @@ export default function GraphView({ nodes, edges, categories, selectedId, onSele
   const focusEdges = useMemo(() => new Set(edges.filter(e => e.source === selectedId || e.target === selectedId).map(e => e.id)), [edges, selectedId]);
   const edgeColor = useCallback((e: EdgeAttrs) => selectedId && focusEdges.has(e.id) ? graphColors.selection : graphColors[e.type], [focusEdges, selectedId]);
   const fit = useCallback(() => {
-    if (mode === '2d') ref2.current?.zoomToFit(500, size.width < 600 ? 165 : 140);
+    if (mode === '2d') ref2.current?.zoomToFit(500, size.width < 600 ? 38 : 62);
     else if (ref3.current && data.nodes.length) {
       // Fit actual node coordinates. Custom world-space dashed lines must not
       // influence the library's object-geometry bounding box.
@@ -68,7 +69,7 @@ export default function GraphView({ nodes, edges, categories, selectedId, onSele
       const camera = ref3.current.camera() as THREE.PerspectiveCamera;
       const vertical = camera.fov * Math.PI / 360;
       const horizontal = Math.atan(Math.tan(vertical) * size.width / Math.max(1, size.height));
-      const distance = Math.max(350, sphere.radius / Math.sin(Math.min(vertical, horizontal)) * 1.2);
+      const distance = Math.max(350, sphere.radius / Math.sin(Math.min(vertical, horizontal)) * 1.12);
       const direction = new THREE.Vector3(); camera.getWorldDirection(direction).negate();
       const position = sphere.center.clone().add(direction.multiplyScalar(distance));
       ref3.current.cameraPosition(position, sphere.center, 700);
@@ -78,14 +79,14 @@ export default function GraphView({ nodes, edges, categories, selectedId, onSele
     const instance = mode === '2d' ? ref2.current : ref3.current;
     instance?.d3Force('charge')?.strength(layout === 'free' ? -115 : -65);
     instance?.d3Force('link')?.distance(layout === 'free' ? 78 : 50).strength((e: EdgeAttrs) => e.type === 'hard' ? 0.24 : e.type === 'soft' ? 0.06 : 0.015);
-    instance?.d3Force('collision', forceCollide(18));
+    instance?.d3Force('collision', forceCollide(21));
     instance?.d3ReheatSimulation(); setPaused(false);
     if (mode === '3d' && ref3.current) {
       const middle = layout === 'free' ? 0 : Math.max(0, ...data.nodes.map(n => n.fixedLayerY ?? 0)) / 2;
       ref3.current.cameraPosition({ x: 650, y: middle + 120, z: 1500 }, { x: 0, y: middle, z: 0 }, 0);
     }
     const timer = window.setTimeout(fit, 1000); return () => window.clearTimeout(timer);
-  }, [data, mode, fit, layout, layerSpacing, nodes]);
+  }, [data, mode, fit, layout]);
   useEffect(() => {
     if (!selectedId) return;
     const timer = window.setTimeout(() => {
@@ -99,9 +100,9 @@ export default function GraphView({ nodes, edges, categories, selectedId, onSele
     const group = new THREE.Group();
     if (labels && (n.id === selectedId || n.outDegree >= 3 || nodes.length < 35)) {
       const label = new SpriteText(n.title, n.id === selectedId ? 12 : 8, n.id === selectedId ? graphColors.selection : graphColors.label);
-      label.position.y = 14; label.fontFace = 'Malgun Gothic, sans-serif'; label.backgroundColor = graphColors.background; label.padding = 2; label.borderRadius = 2; group.add(label);
+      label.position.y = 18; label.fontFace = 'Malgun Gothic, sans-serif'; label.backgroundColor = graphColors.background; label.padding = 2; label.borderRadius = 2; group.add(label);
     }
-    if (n.id === selectedId) group.add(new THREE.Mesh(new THREE.SphereGeometry(10, 16, 12), new THREE.MeshBasicMaterial({ color: graphColors.selection, wireframe: true, transparent: true, opacity: 0.7 })));
+    if (n.id === selectedId) group.add(new THREE.Mesh(new THREE.SphereGeometry(13, 16, 12), new THREE.MeshBasicMaterial({ color: graphColors.selection, wireframe: true, transparent: true, opacity: 0.7 })));
     return group;
   }, [labels, nodes.length, selectedId]);
   const customLink = useCallback((e: EdgeAttrs) => {
@@ -114,11 +115,11 @@ export default function GraphView({ nodes, edges, categories, selectedId, onSele
     setPaused(!paused);
   }
   const common = { graphData: data, width: size.width, height: size.height, backgroundColor: graphColors.background, nodeColor: color,
-    nodeVal: 2, nodeRelSize: 4, nodeLabel: (n: GraphNode) => {
+    nodeVal: 2, nodeRelSize: 6, nodeLabel: (n: GraphNode) => {
       const layer = layout === 'grades' ? gradeLayers.get(n.id) : undefined;
       return esc(layer ? n.title + ' · ' + layer.grade + ' · 단계 ' + (layer.stage ?? '미확정') : n.title);
-    }, linkLabel: (e: EdgeAttrs) => e.type,
-    linkColor: edgeColor, linkDirectionalArrowLength: 3.8, linkDirectionalArrowRelPos: 0.88,
+    }, linkLabel: () => '',
+    linkColor: edgeColor, linkDirectionalArrowLength: 4.6, linkDirectionalArrowRelPos: 0.88,
     d3VelocityDecay: 0.3, cooldownTicks: 140, onNodeClick: (n: GraphNode) => onSelect(n.id), onEngineStop: () => { if (!selectedId) fit(); },
     onNodeDrag: (n: RenderNode) => { if (n.fixedLayerY !== undefined) n.y = n.fy = n.fixedLayerY; },
     onNodeDragEnd: (n: RenderNode) => { if (n.fixedLayerY !== undefined) n.fy = n.fixedLayerY; },
@@ -127,24 +128,36 @@ export default function GraphView({ nodes, edges, categories, selectedId, onSele
     {nodes.length > 0 && (mode === '3d' ? <ForceGraph3D<GraphNode, EdgeAttrs> {...common} ref={ref3} showNavInfo={false} nodeOpacity={0.95} nodeThreeObject={customNode} nodeThreeObjectExtend linkThreeObject={customLink} linkPositionUpdate={(object, { start, end }) => {
       const line = object as THREE.Line; const p = line.geometry.getAttribute('position') as THREE.BufferAttribute;
       p.setXYZ(0, start.x, start.y, start.z); p.setXYZ(1, end.x, end.y, end.z); p.needsUpdate = true; line.computeLineDistances(); line.geometry.computeBoundingSphere(); return true;
-    }} /> : <ForceGraph2D<GraphNode, EdgeAttrs> {...common} ref={ref2} linkWidth={0.8} linkLineDash={e => e.type === 'soft' ? [4, 4] : []} onZoom={t => setZoom(t.k)} onRenderFramePre={(ctx, scale) => {
+    }} /> : <ForceGraph2D<GraphNode, EdgeAttrs> {...common} ref={ref2} linkWidth={e => selectedId && focusEdges.has(e.id) ? 1.8 : 0.9} linkLineDash={e => e.type === 'soft' ? [4, 4] : []} onZoom={t => setZoom(t.k)} onRenderFramePre={(ctx, scale) => {
       if (!gradeGuides.size || !ref2.current) return;
       const left = ref2.current.screen2GraphCoords(0, 0).x;
       const right = ref2.current.screen2GraphCoords(size.width, 0).x;
       ctx.save();
-      ctx.font = (12 / scale) + 'px Malgun Gothic, sans-serif';
+      ctx.font = '600 ' + (13 / scale) + 'px Malgun Gothic, sans-serif';
       ctx.lineWidth = 1 / scale;
       for (const [start, label] of gradeGuides) {
-        const y = -(start - 0.5) * layerSpacing;
-        ctx.strokeStyle = '#b0bacb';
+        const y = -(start - 0.45) * spacing;
+        ctx.strokeStyle = '#a1aec2';
         ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(right, y); ctx.stroke();
         ctx.fillStyle = '#43536e';
         ctx.fillText(label, left + 14 / scale, y - 5 / scale);
       }
       ctx.restore();
     }} nodeCanvasObjectMode={() => 'after'} nodeCanvasObject={(n, ctx, scale) => {
-      if (n.id === selectedId) { ctx.beginPath(); ctx.arc(n.x!, n.y!, 10, 0, Math.PI * 2); ctx.strokeStyle = graphColors.selection; ctx.lineWidth = 1.5 / scale; ctx.stroke(); }
-      if (labels && (n.id === selectedId || n.outDegree >= 3 || zoom > 1.4 || nodes.length < 35)) { ctx.font = `${11 / scale}px Malgun Gothic, sans-serif`; ctx.textAlign = 'center'; ctx.fillStyle = n.id === selectedId ? graphColors.selection : graphColors.label; ctx.fillText(n.title, n.x!, n.y! + 6 + 10 / scale); }
+      if (n.id === selectedId) { ctx.beginPath(); ctx.arc(n.x!, n.y!, 13, 0, Math.PI * 2); ctx.strokeStyle = graphColors.selection; ctx.lineWidth = 1.5 / scale; ctx.stroke(); }
+      if (labels && (n.id === selectedId || n.outDegree >= 3 || zoom > 1.4 || nodes.length < 35)) {
+        ctx.save();
+        ctx.font = (12 / scale) + 'px Malgun Gothic, sans-serif';
+        ctx.textAlign = 'center';
+        const y = n.y! + 9 + 10 / scale;
+        ctx.strokeStyle = graphColors.background;
+        ctx.lineWidth = 3 / scale;
+        ctx.lineJoin = 'round';
+        ctx.strokeText(n.title, n.x!, y);
+        ctx.fillStyle = n.id === selectedId ? graphColors.selection : graphColors.label;
+        ctx.fillText(n.title, n.x!, y);
+        ctx.restore();
+      }
     }} />)}
     {!nodes.length && <div className="empty-graph"><span>∅</span><h3>조건에 맞는 개념이 없습니다</h3><p>검색어나 필터를 조정해 보세요.</p></div>}
     <div className="graph-controls"><button title="전체 보기" aria-label="전체 보기" onClick={fit}><Expand size={17}/></button><button title={paused ? '물리 재실행' : '물리 정지'} aria-label={paused ? '물리 재실행' : '물리 정지'} onClick={togglePause}>{paused ? <Play size={17}/> : <Pause size={17}/>}</button><button title="배치 재실행" aria-label="배치 재실행" onClick={() => { const fg = mode === '2d' ? ref2.current : ref3.current; fg?.resumeAnimation(); fg?.d3ReheatSimulation(); setPaused(false); fit(); }}><RotateCcw size={17}/></button></div>

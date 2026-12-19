@@ -61,7 +61,8 @@ export function buildGradeHierarchy(graph: Pick<GraphData, 'nodes' | 'edges'>) {
       const row = bandStart + (stage ?? maxStage + 1);
       layers.set(node.id, { grade: group.label, stage, row, bandStart, gradeOrder });
     }
-    bandStart += maxStage + (unresolved ? 3 : 2);
+    // Leave a small gutter past the final row of each grade.
+    bandStart += maxStage + (unresolved ? 2 : 1) + 0.25;
   }
   return layers;
 }

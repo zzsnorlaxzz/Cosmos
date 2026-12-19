@@ -41,7 +41,7 @@ $env:PLAYWRIGHT_CHANNEL = 'chrome'
 npm run test:pages
 ```
 
-소스 변경과 함께 `index.html`, `favicon.svg`, `site/`, `.pages-manifest.json`, `.nojekyll`을 커밋한다. 현재 main 루트 게시 설정을 유지하며, GitHub Pages가 커밋을 배포한다. 별도 서버·유료 호스팅은 필요 없다. 공개 빌드 과정은 Vault나 로컬 설정을 읽지 않는다.
+소스 변경과 함께 `index.html`, `favicon.svg`, `site/`, `.pages-manifest.json`, `.nojekyll`을 커밋한다. 현재 main 루트 게시 설정을 유지하며, GitHub Pages가 커밋을 배포한다. 배포할 때 직전 버전의 정적 자원도 한 번 더 보관해 이전 HTML을 읽은 탭에서 로딩을 마칠 수 있게 한다. 별도 서버·유료 호스팅은 필요 없다. 공개 빌드 과정은 Vault나 로컬 설정을 읽지 않는다.
 
 ## 실행 (Windows PowerShell)
 

@@ -15,8 +15,17 @@ async function walk(directory, relative = '') {
 }
 await walk(out);
 for (const name of names) if (!['index.html', 'favicon.svg'].includes(name) && !name.startsWith('site/assets/')) throw new Error(`Unexpected build artifact: ${name}`);
-let previous = [];
-try { previous = JSON.parse(await readFile(path.join(root, '.pages-manifest.json'), 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+const manifestPath = path.join(root, '.pages-manifest.json');
+let manifest = [];
+try { manifest = JSON.parse(await readFile(manifestPath, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+// Older manifests record only the current build.
+const previous = Array.isArray(manifest) ? { current: manifest, retained: [] } : manifest;
+const active = new Set(names);
+const sameBuild = previous.current.length === active.size && previous.current.every(name => active.has(name));
+const retained = (sameBuild ? previous.retained : previous.current)
+  .filter(name => typeof name === 'string' && name.startsWith('site/assets/') && !active.has(name))
+  .sort();
+const keep = new Set([...names, ...retained]);
 for (const name of names) {
   const destination = path.resolve(root, name);
   if (!destination.startsWith(root + path.sep)) throw new Error('Invalid publish path');
@@ -25,12 +34,13 @@ for (const name of names) {
 }
 // Remove only explicitly listed obsolete generated files, each checked against site/assets.
 const assetsRoot = path.resolve(root, 'site/assets') + path.sep;
-for (const name of previous) {
-  if (names.includes(name)) continue;
+for (const name of new Set([...previous.current, ...previous.retained])) {
+  if (keep.has(name)) continue;
+  if (typeof name !== 'string' || !name.startsWith('site/assets/')) throw new Error('Invalid old asset path');
   const target = path.resolve(root, name);
-  if (typeof name !== 'string' || !name.startsWith('site/assets/') || !target.startsWith(assetsRoot)) throw new Error('Invalid old asset path');
+  if (!target.startsWith(assetsRoot)) throw new Error('Invalid old asset path');
   try { await unlink(target); } catch (e) { if (e.code !== 'ENOENT') throw e; }
 }
-await writeFile(path.join(root, '.pages-manifest.json'), JSON.stringify(names.sort(), null, 2) + '\n');
+await writeFile(manifestPath, JSON.stringify({ current: names.sort(), retained }, null, 2) + '\n');
 await writeFile(path.join(root, '.nojekyll'), '');
 console.log(`Published ${names.length} static files. Commit index.html, favicon.svg, site/, .pages-manifest.json and .nojekyll with source changes.`);

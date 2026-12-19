@@ -1,6 +1,7 @@
 import { lazy, Suspense, useMemo, useRef, useState } from 'react';
 import { Search, SlidersHorizontal, RefreshCw, Maximize2, Settings2, ChevronDown, ArrowUpRight, ArrowUp, ArrowDown, X, Orbit, Network, CircleHelp, TriangleAlert, Check, ExternalLink, PanelLeftClose, FolderOpen, Plus, Pencil } from 'lucide-react';
 import { useGraph } from './hooks/useGraph';
+import { buildGradeHierarchy } from './algorithms/gradeHierarchy';
 import { filterGraph, filterNeighborhood } from './graph/filter';
 import NotePreview from './components/NotePreview';
 import NoteIndex, { propertyText } from './components/NoteIndex';
@@ -20,7 +21,9 @@ function readSettings() {
 export default function App() {
   const { graph, error, loading, refresh, source, importFiles, exportNotes, showDemo, folderName, openFolder, noteMarkdown, saveNote } = useGraph();
   const [mode, setMode] = useState<ViewMode>('2d'), [query, setQuery] = useState(''), [selectedId, setSelectedId] = useState<string | null>(null);
-  const [layout, setLayout] = useState<GraphLayout>('free');
+  const [chosenLayout, setLayout] = useState<GraphLayout | null>(null);
+  const layout = chosenLayout ?? (source === 'demo' ? 'free' : 'grades');
+  const gradeLayers = useMemo(() => graph ? buildGradeHierarchy(graph) : new Map(), [graph]);
   const [view, setView] = useState<'graph' | 'table' | 'list'>('graph');
   const [nearbyDepth, setNearbyDepth] = useState<number | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<string[]>([]), [schoolLevel, setSchoolLevel] = useState(''), [grade, setGrade] = useState('');
@@ -94,7 +97,7 @@ export default function App() {
               setNearbyDepth(null);
             }}><option value="graph">그래프</option><option value="table">표</option><option value="list">목록</option></select></label>
             {view === 'graph' && <><label>배치<select aria-label="그래프 배치" value={layout} onChange={event => setLayout(event.target.value as GraphLayout)}>
-              <option value="free">자유 배치</option><option value="layers">계층 배치</option>
+              <option value="free">자유 배치</option><option value="layers">계층 배치</option><option value="grades">학년 → 선수 단계</option>
             </select></label>
             <button type="button" aria-pressed={showingNearby} disabled={!selectedId || graphPicking} title={selectedId ? '선택한 개념의 주변 관계 보기' : '개념을 선택하면 주변 그래프를 볼 수 있습니다.'}
               onClick={() => setNearbyDepth(showingNearby ? null : 1)}><Network size={14}/>주변 그래프</button>
@@ -113,10 +116,10 @@ export default function App() {
           const node = nodeMap.get(id);
           if (graphPicking && node) editor.current?.selectGraphNode(node);
           else select(id);
-        }} mode={mode} layout={layout} layerSpacing={settings.spacing} labels={settings.labels}/></Suspense></GraphBoundary>}
+        }} mode={mode} layout={layout} gradeLayers={gradeLayers} layerSpacing={settings.spacing} labels={settings.labels}/></Suspense></GraphBoundary>}
         {graph && view !== 'graph' && <NoteIndex nodes={visible.nodes} view={view} selectedId={selectedId} onSelect={select}/>}
         {!graph && <div className="loading-state">{error || '로컬 Vault를 읽고 있습니다…'}{error && <button className="primary-button" onClick={() => void refresh()}>다시 시도</button>}</div>}
-        {graph && view === 'graph' && <>{layout === 'layers' && <div className="axis-hint"><ArrowUp size={14}/><span>심화</span><i/><span>기초</span></div>}<div className="canvas-bottom"><span><span className="live-dot"/> {visible.nodes.length}개 개념 표시</span><span>{mode === '3d' ? '드래그 회전 · 우클릭 이동 · 스크롤 확대' : '드래그 이동 · 스크롤 확대 · 클릭 선택'}</span></div></>}
+        {graph && view === 'graph' && <>{layout !== 'free' && <div className="axis-hint"><ArrowUp size={14}/><span>심화</span><i/><span>기초</span></div>}<div className="canvas-bottom"><span><span className="live-dot"/> {visible.nodes.length}개 개념 표시</span><span>{mode === '3d' ? '드래그 회전 · 우클릭 이동 · 스크롤 확대' : '드래그 이동 · 스크롤 확대 · 클릭 선택'}</span></div></>}
         {selectedId && !filtered.nodes.some(n => n.id === selectedId) && <div className="graph-notice">선택한 개념이 현재 필터에서 숨겨져 있습니다. <button onClick={resetFilters}>필터 초기화</button></div>}
         {(notice || (error && graph)) && <div className="toast" role="status">{notice || error}<button aria-label="알림 닫기" onClick={() => setNotice('')}><X size={14}/></button></div>}
       </main>
@@ -135,6 +138,9 @@ export default function App() {
         <div className="details-scroll">{selected ? <>
           <div className="node-hero"><div className="eyebrow" style={{ color: colors[categories.indexOf(selected.category) % colors.length] }}>{selected.category.replace(/^\d+\s*/, '')}</div><h2 data-testid="selected-title">{selected.title}</h2><div className="chips"><span>{selected.schoolLevel ?? '학교급 미상'}</span><span>{selected.grade ?? '학년 미상'}</span>{selected.depthStatus !== 'confirmed' && <span className="warning-chip">{depthLabels[selected.depthStatus]}</span>}</div><p className="note-path">{selected.relativePath}</p></div>
           <div className="node-metrics"><div><span>계층 높이</span><strong>{selected.depth ?? '—'}<small> LEVEL</small></strong></div><div><span>직접 후속</span><strong>{selected.outDegree}<small> 개념</small></strong></div></div>
+          {gradeLayers.has(selected.id) && <div className="detail-section">
+            <div className="section-caption">학년 내 선수 단계 <b>{gradeLayers.get(selected.id)?.stage ?? '미확정'}</b></div>
+          </div>}
           {selected.metadata && Object.keys(selected.metadata).length > 0 && <section className="detail-section" aria-labelledby="obsidian-properties">
             <h3 id="obsidian-properties" className="section-caption">Obsidian 속성</h3>
             <dl className="note-properties">{Object.entries(selected.metadata).map(([key, value]) =>
@@ -151,7 +157,7 @@ export default function App() {
           <div className="welcome"><div className="welcome-orbit"><Orbit size={42} strokeWidth={0.8}/><span className="orbit-star">✦</span></div><h2>개념을 선택하세요</h2><p>그래프에서 노드를 누르거나 제목을 검색하세요. 개념 설명과 선수·후속 관계를 볼 수 있습니다.</p></div>
           <div className="detail-section"><div className="section-caption">그래프 읽는 법</div><div className="guide-item"><span className="guide-number">01</span><p><strong>{layout === 'layers' ? '아래에서 위로' : '화살표 방향'}</strong><small>{layout === 'layers' ? '선수 개념에서 다음 개념으로 계층이 높아집니다.' : '선수 개념에서 후속 개념으로 이어집니다.'}</small></p></div><div className="guide-item"><span className="guide-number">02</span><p><strong>색으로 보는 범주</strong><small>같은 범주의 개념은 같은 색을 가집니다.</small></p></div><div className="guide-item"><span className="guide-number">03</span><p><strong>선으로 보는 관계</strong><small>실선은 필수, 점선은 권장 선수입니다.</small></p></div></div>
           <div className="detail-section"><div className="section-caption">기초 개념에서 시작하기 <ArrowUpRight size={13}/></div>{linksList(foundations.map(n => n.id), '표시할 기초 개념이 없습니다.')}</div>
-          <div className="local-note"><CircleHelp size={15}/><p>계층은 학년이 아닌<br/><strong>직접 선수 관계</strong>로 계산합니다.</p></div>
+          <div className="local-note"><CircleHelp size={15}/><p><strong>학년 → 선수 단계</strong><br/>같은 학년 안에서 필수 선수 관계를 따라 단계가 높아집니다.</p></div>
         </>}</div></>}
       </aside>
     </div>

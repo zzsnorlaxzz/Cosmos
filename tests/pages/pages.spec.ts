@@ -273,6 +273,7 @@ test('shows Obsidian properties and edits a legacy prerequisite without discardi
     { name: 'Topic.md', mimeType: 'text/markdown', buffer: Buffer.from(
       '---\n유형: 지식·이해\n학년: 중3\n성취기준: [가상-01]\n---\n본문\n\n## 선수\n- [[Foundation]] (필수) — 연결 근거\n') },
   ]);
+  await expect(page.getByTestId('graph-canvas')).toHaveAttribute('data-layout', 'grades');
   const view = page.getByRole('combobox', { name: '개념 보기' });
   await view.selectOption('list');
   await expect(page.getByLabel('노트 목록', { exact: true })).toContainText('계층 1');

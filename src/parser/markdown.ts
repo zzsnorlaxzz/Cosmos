@@ -5,6 +5,10 @@ import type { ParsedNote, FieldMapping, RawLink, EdgeType } from '../types';
 export { normalizePath } from './paths';
 const strings = (value: unknown): string[] => typeof value === 'string' ? [value] : Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
 const pick = (meta: Record<string, unknown>, keys: string[]) => keys.map(k => meta[k]).find(v => v !== undefined && v !== null);
+const isNonBlank = (value: unknown) => typeof value === 'string' && value.trim().length > 0;
+const hasText = (value: unknown) => Array.isArray(value)
+  ? value.length > 0 && value.every(isNonBlank)
+  : isNonBlank(value);
 
 export function extractLinks(body: string, mapping: FieldMapping): { links: RawLink[]; unmarked: string[] } {
   const links: RawLink[] = [], unmarked: string[] = [];
@@ -59,7 +63,13 @@ export function parseNote(relativePath: string, text: string, mapping: FieldMapp
       } catch (error) { valid = false; issue('yaml', `YAML 오류: ${String(error)}`, 'error'); }
     }
   }
-  for (const key of mapping.required) if (metadata[key] == null || metadata[key] === '' || (Array.isArray(metadata[key]) && !(metadata[key] as unknown[]).length)) issue('missing-metadata', `필수 메타데이터 누락: ${key}`);
+  for (const key of mapping.required) {
+    const value = metadata[key];
+    if (value != null && value !== '' && (!Array.isArray(value) || value.length)) continue;
+    const alternative = mapping.requiredAlternatives?.some(rule => rule.field === key
+      && metadata[rule.statusField] === rule.statusValue && hasText(metadata[rule.substitute]));
+    if (!alternative) issue('missing-metadata', `필수 메타데이터 누락: ${key}`);
+  }
   const title = strings(pick(metadata, mapping.title))[0] || body.match(/^#\s+(.+)$/m)?.[1] || basename(id);
   const gradeValue = pick(metadata, mapping.grade);
   const grade = typeof gradeValue === 'number' ? String(gradeValue) : strings(gradeValue)[0] ?? null;

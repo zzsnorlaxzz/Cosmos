@@ -23,6 +23,7 @@ export interface FieldMapping {
   title: string[]; aliases: string[]; category: string[]; grade: string[]; schoolLevel: string[];
   tags: string[]; manualImportance: string[]; hardPrerequisites: string[]; softPrerequisites: string[];
   required: string[]; prerequisiteSections: string[]; hardMarkers: string[]; softMarkers: string[];
+  requiredAlternatives?: Array<{ field: string; substitute: string; statusField: string; statusValue: string }>;
   schoolPrefixes: Record<string, string>;
 }
 export interface Filters { query: string; categories: string[]; schoolLevel: string; grade: string; maxDepth: number; edges: EdgeType[]; errorsOnly: boolean; }

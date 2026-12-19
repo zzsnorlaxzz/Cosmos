@@ -30,6 +30,12 @@ export function validateMapping(input: unknown): FieldMapping {
     if (!Array.isArray(value[key]) || (value[key] as unknown[]).some(v => typeof v !== 'string')) throw new Error(`필드 매핑 오류: ${key}`);
   }
   if (!value.schoolPrefixes || typeof value.schoolPrefixes !== 'object' || Array.isArray(value.schoolPrefixes) || Object.values(value.schoolPrefixes).some(v => typeof v !== 'string')) throw new Error('학교급 접두어 매핑이 올바르지 않습니다.');
+  const alternatives = value.requiredAlternatives;
+  if (alternatives !== undefined && (!Array.isArray(alternatives) || alternatives.some(rule =>
+    !rule || typeof rule !== 'object' || ['field', 'substitute', 'statusField', 'statusValue'].some(key =>
+      typeof rule[key] !== 'string' || !rule[key].trim()
+    )
+  ))) throw new Error('필드 매핑 오류: requiredAlternatives');
   return value as unknown as FieldMapping;
 }
 

@@ -11,6 +11,16 @@ const note = (name: string, hard: string[] = [], soft: string[] = [], rest = '')
 const depths = (graph: ReturnType<typeof buildGraph>) => Object.fromEntries(graph.nodes.map(n => [n.title, n.depth]));
 
 describe('선수 계층 엔진', () => {
+  test('검토 상태와 대체 값이 함께 있는 필드만 누락 경고에서 제외한다', () => {
+    const fields = { ...mapping, required: ['code', 'other'],
+      requiredAlternatives: [{ field: 'code', substitute: 'related', statusField: 'status', statusValue: 'reviewed' }] };
+    const diagnostics = (yaml: string) => parseNote('A.md', `---\n${yaml}\n---\n`, fields)
+      .diagnostics.map(d => d.message);
+    expect(diagnostics('code: []\nrelated: [C01]\nstatus: reviewed')).toEqual(['필수 메타데이터 누락: other']);
+    const incomplete = ['related: [C01]', 'status: reviewed', "related: [' ']\nstatus: reviewed",
+      'related: [C01, 1]\nstatus: reviewed', 'related: [C01]\nstatus: pending'];
+    for (const yaml of incomplete) expect(diagnostics(yaml)).toContain('필수 메타데이터 누락: code');
+  });
   test('단일 노드와 고립 노드', () => {
     const g = buildGraph([note('A')]); expect(depths(g)).toEqual({ A: 0 }); expect(g.analysis.isolated).toEqual(['A.md']);
   });

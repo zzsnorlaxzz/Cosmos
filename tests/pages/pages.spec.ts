@@ -263,6 +263,11 @@ test('edits an imported note without folder permission and downloads the updated
 test('shows Obsidian properties and edits a legacy prerequisite without discarding its rationale', async ({ page }) => {
   await page.goto('./');
   await page.getByRole('button', { name: '내 노트', exact: true }).click();
+  const githubLink = await page.getByRole('link', { name: /GitHub에서 내 노트 보기/ }).getAttribute('href');
+  const loginUrl = new URL(githubLink!);
+  expect(loginUrl.origin + loginUrl.pathname).toBe('https://github.com/login');
+  expect(loginUrl.searchParams.get('return_to')).toBe('/zzsnorlaxzz/Cosmos_Private/blob/main/graphs/README.md');
+
   await page.getByTestId('notes-input').setInputFiles([
     { name: 'Foundation.md', mimeType: 'text/markdown', buffer: Buffer.from('# Foundation\n기초 설명') },
     { name: 'Topic.md', mimeType: 'text/markdown', buffer: Buffer.from(

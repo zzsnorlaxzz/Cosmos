@@ -2,6 +2,9 @@ import { useRef } from 'react';
 import { X, FileUp, FolderOpen, Download, Orbit } from 'lucide-react';
 import { canOpenLocalFolder } from '../data/localFolder';
 import type { DataSource } from '../hooks/useGraph';
+
+const privateNotesPath = '/zzsnorlaxzz/Cosmos_Private/blob/main/graphs/README.md';
+const privateNotesLogin = 'https://github.com/login?return_to=' + encodeURIComponent(privateNotesPath);
 interface Props { source: DataSource; loading: boolean; error: string; onClose: () => void; onFiles: (files: File[]) => Promise<boolean>; onOpenFolder: () => Promise<boolean>; onExport: () => Promise<boolean>; onDemo: () => void; }
 export default function DataPanel({ source, loading, error, onClose, onFiles, onOpenFolder, onExport, onDemo }: Props) {
   const files = useRef<HTMLInputElement>(null), folder = useRef<HTMLInputElement>(null);
@@ -18,7 +21,7 @@ export default function DataPanel({ source, loading, error, onClose, onFiles, on
       <button className="data-action" disabled={loading} onClick={() => folder.current?.click()}><FolderOpen size={19}/><span>노드 폴더 선택<small>파일을 가져와 수정본 내려받기</small></span></button>
       <button className="data-action" disabled={loading} onClick={() => void onExport()}><Download size={19}/><span>{source === 'demo' ? '예제 묶음 내려받기' : '내 노트 묶음 내려받기'}<small>PC에서 내려받은 JSON을 휴대폰으로 옮겨 열 수 있습니다.</small></span></button>
       {source !== 'demo' && <button className="text-button demo-reset" onClick={() => { onDemo(); onClose(); }}><Orbit size={13}/>가상 예제로 돌아가기</button>}
-      <a className="data-action" href="https://github.com/zzsnorlaxzz/Cosmos_Private/blob/main/graphs/README.md" target="_blank" rel="noreferrer"><Orbit size={19}/><span>GitHub에서 내 노트 보기<small>로그인 후 저장된 그래프와 Markdown을 엽니다.</small></span></a>
+      <a className="data-action" href={privateNotesLogin} target="_blank" rel="noreferrer"><Orbit size={19}/><span>GitHub에서 내 노트 보기<small>zzsnorlaxzz 계정으로 로그인하면 비공개 노트가 열립니다.</small></span></a>
       <p className="data-footnote">저장한 Markdown은 작업 폴더에 남습니다. 새로고침 후에는 폴더나 파일을 다시 선택하세요. 최대 2,000개 · 20MB.</p>
       {error && <p className="data-error" role="alert">{error}</p>}
     </div>
